@@ -1,5 +1,544 @@
+import { useEffect, useRef, useState } from 'react'
+import { useKV } from '@github/spark/hooks'
+import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Heart, Play, Pause, ArrowsClockwise, Trophy } from '@phosphor-icons/react'
+import { motion, AnimatePresence } from 'framer-motion'
+
+interface Block {
+  x: number
+  y: number
+  width: number
+  height: number
+  color: string
+  points: number
+  active: boolean
+}
+
+interface Ball {
+  x: number
+  y: number
+  dx: number
+  dy: number
+  radius: number
+  speed: number
+}
+
+interface Paddle {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+interface Particle {
+  x: number
+  y: number
+  dx: number
+  dy: number
+  life: number
+  color: string
+}
+
+const BLOCK_COLORS = [
+  { color: 'oklch(0.85 0.18 95)', points: 50, name: 'yellow' },
+  { color: 'oklch(0.6 0.22 300)', points: 30, name: 'purple' },
+  { color: 'oklch(0.75 0.20 140)', points: 10, name: 'green' },
+]
+
 function App() {
-    return <div></div>
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [score, setScore] = useState(0)
+  const [lives, setLives] = useState(3)
+  const [highScore, setHighScore] = useKV<number>('breakout-high-score', 0)
+  const [gameState, setGameState] = useState<'ready' | 'playing' | 'paused' | 'gameOver' | 'won'>('ready')
+  const [showScorePopup, setShowScorePopup] = useState(false)
+  const [popupScore, setPopupScore] = useState(0)
+  
+  const gameRef = useRef({
+    paddle: null as Paddle | null,
+    ball: null as Ball | null,
+    blocks: [] as Block[],
+    particles: [] as Particle[],
+    mouseX: 0,
+    animationId: 0,
+    ballStuckCounter: 0,
+    lastBallY: 0,
+  })
+
+  const initGame = () => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const paddleWidth = 120
+    const paddleHeight = 20
+    const ballRadius = 8
+
+    gameRef.current.paddle = {
+      x: canvas.width / 2 - paddleWidth / 2,
+      y: canvas.height - 40,
+      width: paddleWidth,
+      height: paddleHeight,
+    }
+
+    gameRef.current.ball = {
+      x: canvas.width / 2,
+      y: canvas.height - 60,
+      dx: 0,
+      dy: 0,
+      radius: ballRadius,
+      speed: 5,
+    }
+
+    const blockRows = 6
+    const blockCols = 10
+    const blockWidth = (canvas.width - 40) / blockCols
+    const blockHeight = 30
+    const blocks: Block[] = []
+
+    for (let row = 0; row < blockRows; row++) {
+      const colorIndex = Math.floor(row / 2) % BLOCK_COLORS.length
+      const { color, points } = BLOCK_COLORS[colorIndex]
+      
+      for (let col = 0; col < blockCols; col++) {
+        blocks.push({
+          x: 20 + col * blockWidth,
+          y: 60 + row * (blockHeight + 5),
+          width: blockWidth - 5,
+          height: blockHeight,
+          color,
+          points,
+          active: true,
+        })
+      }
+    }
+
+    gameRef.current.blocks = blocks
+    gameRef.current.particles = []
+  }
+
+  const launchBall = () => {
+    if (!gameRef.current.ball) return
+    const angle = (Math.random() - 0.5) * Math.PI / 3 - Math.PI / 2
+    gameRef.current.ball.dx = Math.sin(angle) * gameRef.current.ball.speed
+    gameRef.current.ball.dy = Math.cos(angle) * gameRef.current.ball.speed
+  }
+
+  const createParticles = (x: number, y: number, color: string) => {
+    const particles: Particle[] = []
+    for (let i = 0; i < 15; i++) {
+      const angle = Math.random() * Math.PI * 2
+      const speed = Math.random() * 3 + 1
+      particles.push({
+        x,
+        y,
+        dx: Math.cos(angle) * speed,
+        dy: Math.sin(angle) * speed,
+        life: 1,
+        color,
+      })
+    }
+    gameRef.current.particles.push(...particles)
+  }
+
+  const showScore = (points: number) => {
+    setPopupScore(points)
+    setShowScorePopup(true)
+    setTimeout(() => setShowScorePopup(false), 800)
+  }
+
+  const gameLoop = () => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx || !gameRef.current.paddle || !gameRef.current.ball) return
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+    const { paddle, ball, blocks, particles } = gameRef.current
+
+    if (ball.dx !== 0 || ball.dy !== 0) {
+      ball.x += ball.dx
+      ball.y += ball.dy
+
+      if (ball.x - ball.radius < 0 || ball.x + ball.radius > canvas.width) {
+        ball.dx = -ball.dx
+      }
+      if (ball.y - ball.radius < 0) {
+        ball.dy = -ball.dy
+      }
+
+      if (Math.abs(ball.y - gameRef.current.lastBallY) < 0.1) {
+        gameRef.current.ballStuckCounter++
+        if (gameRef.current.ballStuckCounter > 180) {
+          ball.dx += (Math.random() - 0.5) * 0.5
+          gameRef.current.ballStuckCounter = 0
+        }
+      } else {
+        gameRef.current.ballStuckCounter = 0
+      }
+      gameRef.current.lastBallY = ball.y
+
+      if (
+        ball.y + ball.radius > paddle.y &&
+        ball.y - ball.radius < paddle.y + paddle.height &&
+        ball.x > paddle.x &&
+        ball.x < paddle.x + paddle.width
+      ) {
+        const hitPos = (ball.x - paddle.x) / paddle.width - 0.5
+        ball.dx = hitPos * 8
+        ball.dy = -Math.abs(ball.dy)
+        
+        const currentSpeed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy)
+        const targetSpeed = Math.min(ball.speed * 1.1, 10)
+        const ratio = targetSpeed / currentSpeed
+        ball.dx *= ratio
+        ball.dy *= ratio
+      }
+
+      for (const block of blocks) {
+        if (!block.active) continue
+
+        if (
+          ball.x + ball.radius > block.x &&
+          ball.x - ball.radius < block.x + block.width &&
+          ball.y + ball.radius > block.y &&
+          ball.y - ball.radius < block.y + block.height
+        ) {
+          block.active = false
+          ball.dy = -ball.dy
+          setScore((prev) => {
+            const newScore = prev + block.points
+            if (newScore > (highScore || 0)) {
+              setHighScore(newScore)
+            }
+            return newScore
+          })
+          showScore(block.points)
+          createParticles(block.x + block.width / 2, block.y + block.height / 2, block.color)
+          break
+        }
+      }
+
+      if (ball.y - ball.radius > canvas.height) {
+        setLives((prev) => {
+          const newLives = prev - 1
+          if (newLives <= 0) {
+            setGameState('gameOver')
+            return 0
+          }
+          return newLives
+        })
+        ball.x = canvas.width / 2
+        ball.y = canvas.height - 60
+        ball.dx = 0
+        ball.dy = 0
+        if (lives > 1) {
+          setGameState('ready')
+        }
+      }
+
+      const activeBlocks = blocks.filter((b) => b.active).length
+      if (activeBlocks === 0) {
+        setGameState('won')
+      }
+    } else {
+      ball.x = paddle.x + paddle.width / 2
+      ball.y = paddle.y - ball.radius - 2
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]
+      p.x += p.dx
+      p.y += p.dy
+      p.dy += 0.2
+      p.life -= 0.02
+      if (p.life <= 0) {
+        particles.splice(i, 1)
+      }
+    }
+
+    for (const p of particles) {
+      ctx.fillStyle = p.color
+      ctx.globalAlpha = p.life
+      ctx.fillRect(p.x - 3, p.y - 3, 6, 6)
+    }
+    ctx.globalAlpha = 1
+
+    for (const block of blocks) {
+      if (!block.active) continue
+      ctx.fillStyle = block.color
+      ctx.shadowColor = block.color
+      ctx.shadowBlur = 10
+      ctx.fillRect(block.x, block.y, block.width, block.height)
+      ctx.shadowBlur = 0
+    }
+
+    ctx.fillStyle = 'oklch(0.7 0.15 200)'
+    ctx.shadowColor = 'oklch(0.7 0.15 200)'
+    ctx.shadowBlur = 15
+    ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height)
+    ctx.shadowBlur = 0
+
+    ctx.fillStyle = '#ffffff'
+    ctx.shadowColor = '#ffffff'
+    ctx.shadowBlur = 20
+    ctx.beginPath()
+    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.shadowBlur = 0
+
+    if (gameState === 'playing') {
+      gameRef.current.animationId = requestAnimationFrame(gameLoop)
+    }
+  }
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current
+    if (!canvas || !gameRef.current.paddle) return
+    const rect = canvas.getBoundingClientRect()
+    const mouseX = e.clientX - rect.left
+    gameRef.current.paddle.x = Math.max(
+      0,
+      Math.min(mouseX - gameRef.current.paddle.width / 2, canvas.width - gameRef.current.paddle.width)
+    )
+  }
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current
+    if (!canvas || !gameRef.current.paddle) return
+    const rect = canvas.getBoundingClientRect()
+    const touchX = e.touches[0].clientX - rect.left
+    gameRef.current.paddle.x = Math.max(
+      0,
+      Math.min(touchX - gameRef.current.paddle.width / 2, canvas.width - gameRef.current.paddle.width)
+    )
+  }
+
+  const startGame = () => {
+    if (gameState === 'ready') {
+      launchBall()
+      setGameState('playing')
+    }
+  }
+
+  const togglePause = () => {
+    if (gameState === 'playing') {
+      setGameState('paused')
+      cancelAnimationFrame(gameRef.current.animationId)
+    } else if (gameState === 'paused') {
+      setGameState('playing')
+    }
+  }
+
+  const resetGame = () => {
+    setScore(0)
+    setLives(3)
+    setGameState('ready')
+    initGame()
+  }
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    canvas.width = Math.min(800, window.innerWidth - 32)
+    canvas.height = 600
+
+    initGame()
+
+    return () => {
+      cancelAnimationFrame(gameRef.current.animationId)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (gameState === 'playing') {
+      gameRef.current.animationId = requestAnimationFrame(gameLoop)
+    }
+    return () => {
+      cancelAnimationFrame(gameRef.current.animationId)
+    }
+  }, [gameState])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault()
+        if (gameState === 'ready') {
+          startGame()
+        } else if (gameState === 'playing' || gameState === 'paused') {
+          togglePause()
+        }
+      }
+      if ((e.key === 'r' || e.key === 'R') && (gameState === 'gameOver' || gameState === 'won')) {
+        resetGame()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [gameState])
+
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <div className="relative">
+        <div className="absolute top-0 left-0 right-0 flex justify-between items-center mb-4 px-4 -translate-y-16">
+          <div className="flex items-center gap-6">
+            <div className="text-foreground">
+              <div className="text-sm uppercase tracking-wide opacity-70">Score</div>
+              <div className="text-5xl font-bold tracking-tight" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
+                {score}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Heart
+                  key={i}
+                  weight={i < lives ? 'fill' : 'regular'}
+                  size={32}
+                  className={i < lives ? 'text-secondary' : 'text-muted'}
+                  style={i < lives ? { filter: 'drop-shadow(0 0 8px oklch(0.65 0.25 350))' } : {}}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="text-right text-foreground">
+              <div className="text-sm uppercase tracking-wide opacity-70 flex items-center gap-1 justify-end">
+                <Trophy weight="fill" size={16} />
+                High Score
+              </div>
+              <div className="text-2xl font-semibold">{highScore}</div>
+            </div>
+            {(gameState === 'playing' || gameState === 'paused') && (
+              <Button
+                onClick={togglePause}
+                size="icon"
+                className="shadow-lg"
+                style={{ boxShadow: '0 0 20px oklch(0.7 0.15 200 / 0.5)' }}
+              >
+                {gameState === 'playing' ? <Pause weight="fill" size={20} /> : <Play weight="fill" size={20} />}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="relative">
+          <canvas
+            ref={canvasRef}
+            onMouseMove={handleMouseMove}
+            onTouchMove={handleTouchMove}
+            onClick={gameState === 'ready' ? startGame : undefined}
+            className="border-2 border-primary rounded-lg shadow-2xl cursor-none"
+            style={{
+              boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.3), inset 0 0 60px oklch(0.7 0.15 200 / 0.1)',
+              background: 'radial-gradient(circle at 50% 50%, oklch(0.18 0.03 250), oklch(0.12 0.02 250))',
+            }}
+          />
+
+          <AnimatePresence>
+            {showScorePopup && (
+              <motion.div
+                initial={{ opacity: 0, y: 20, scale: 0.5 }}
+                animate={{ opacity: 1, y: -40, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.5 }}
+                transition={{ duration: 0.5, ease: 'easeOut' }}
+                className="absolute top-1/3 left-1/2 -translate-x-1/2 pointer-events-none"
+              >
+                <div
+                  className="text-6xl font-bold text-secondary"
+                  style={{ textShadow: '0 0 30px oklch(0.65 0.25 350), 0 0 60px oklch(0.65 0.25 350)' }}
+                >
+                  +{popupScore}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {gameState === 'ready' && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm rounded-lg"
+              >
+                <Card className="p-8 text-center border-primary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
+                  <h2 className="text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
+                    Ready?
+                  </h2>
+                  <p className="text-muted-foreground mb-6">Click or press Space to launch the ball</p>
+                  <Button onClick={startGame} size="lg" className="shadow-lg">
+                    <Play weight="fill" size={20} />
+                    Start Game
+                  </Button>
+                </Card>
+              </motion.div>
+            )}
+
+            {gameState === 'paused' && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm rounded-lg"
+              >
+                <Card className="p-8 text-center border-primary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
+                  <h2 className="text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
+                    Paused
+                  </h2>
+                  <Button onClick={togglePause} size="lg" className="shadow-lg">
+                    <Play weight="fill" size={20} />
+                    Resume
+                  </Button>
+                </Card>
+              </motion.div>
+            )}
+
+            {gameState === 'gameOver' && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="absolute inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm rounded-lg"
+              >
+                <Card className="p-8 text-center border-destructive shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.55 0.22 20 / 0.5)' }}>
+                  <h2 className="text-6xl font-bold mb-4 text-destructive" style={{ textShadow: '0 0 30px oklch(0.55 0.22 20)' }}>
+                    Game Over
+                  </h2>
+                  <p className="text-2xl text-muted-foreground mb-2">Final Score</p>
+                  <p className="text-5xl font-bold text-foreground mb-6">{score}</p>
+                  <Button onClick={resetGame} size="lg" className="shadow-lg">
+                    <ArrowsClockwise weight="bold" size={20} />
+                    Play Again
+                  </Button>
+                </Card>
+              </motion.div>
+            )}
+
+            {gameState === 'won' && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="absolute inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm rounded-lg"
+              >
+                <Card className="p-8 text-center border-secondary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.65 0.25 350 / 0.5)' }}>
+                  <h2 className="text-6xl font-bold mb-4 text-secondary" style={{ textShadow: '0 0 30px oklch(0.65 0.25 350)' }}>
+                    You Win!
+                  </h2>
+                  <p className="text-2xl text-muted-foreground mb-2">Final Score</p>
+                  <p className="text-5xl font-bold text-foreground mb-6">{score}</p>
+                  <Button onClick={resetGame} size="lg" variant="secondary" className="shadow-lg">
+                    <ArrowsClockwise weight="bold" size={20} />
+                    Play Again
+                  </Button>
+                </Card>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export default App
