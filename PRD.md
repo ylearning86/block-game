@@ -47,6 +47,13 @@ This is a single-screen game with multiple interactive features including game s
 - Progression: Block destroyed → Points added based on block color → Score updates on screen → High score saved
 - Success criteria: Score persists between games, displays prominently during gameplay
 
+**Audio System**
+- Functionality: Background music and sound effects for game events
+- Purpose: Enhances immersion and provides auditory feedback for actions
+- Trigger: Game starts (background music), collisions, victories, and losses (sound effects)
+- Progression: Player starts game → Background music plays → Ball collisions trigger appropriate sounds → Win/lose plays distinct audio
+- Success criteria: All sounds synthesized in real-time, mute toggle persists preference, audio stops when paused
+
 ## Edge Case Handling
 
 - **Ball stuck in loop**: If ball bounces in repetitive pattern for 10+ seconds, add slight random angle variation
@@ -87,13 +94,13 @@ A bold, geometric display font that channels retro arcade aesthetics while maint
 
 ## Animations
 
-Animations should enhance the arcade feel with snappy, high-energy transitions - blocks should explode with particle effects, the ball should have a subtle motion trail, score popups should bounce in with elastic easing, and the paddle should have a subtle glow pulse. Game state transitions (start, pause, game over) use quick fades with scale effects.
+Animations should enhance the arcade feel with snappy, high-energy transitions - blocks should explode with particle effects, the ball should have a subtle motion trail, score popups should bounce in with elastic easing, and the paddle should have a subtle glow pulse. Game state transitions (start, pause, game over) use quick fades with scale effects. Audio feedback complements visual animations with synthesized retro game sounds.
 
 ## Component Selection
 
 - **Components**: Card for game over/win overlay dialogs, Button for restart/start actions with neon glow effect, Progress for lives display as visual hearts
 - **Customizations**: Custom Canvas component for game rendering, custom particle system for block destruction effects, animated score popup component
-- **States**: Buttons have hover state with increased glow intensity and scale (1.05x), active state with reduced glow; paddle has subtle shadow glow that intensifies with movement
-- **Icon Selection**: Heart (filled/outline) for lives, Play/Pause for game controls, ArrowsClockwise for restart, Trophy for high score
+- **States**: Buttons have hover state with increased glow intensity and scale (1.05x), active state with reduced glow; paddle has subtle shadow glow that intensifies with movement; mute button toggles between speaker icons
+- **Icon Selection**: Heart (filled/outline) for lives, Play/Pause for game controls, ArrowsClockwise for restart, Trophy for high score, SpeakerHigh/SpeakerSlash for audio toggle
 - **Spacing**: Game canvas fills container with 8px padding, UI overlay elements use 16px gaps, score display has 24px top margin, buttons use 12px internal padding
 - **Mobile**: Touch controls with invisible overlay zones (left half = move left, right half = move right), slightly larger paddle for easier control, reduced block rows for better visibility on smaller screens

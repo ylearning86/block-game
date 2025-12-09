@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Heart, Play, Pause, ArrowsClockwise, Trophy } from '@phosphor-icons/react'
+import { Heart, Play, Pause, ArrowsClockwise, Trophy, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 interface Block {
@@ -54,6 +54,10 @@ function App() {
   const [gameState, setGameState] = useState<'ready' | 'playing' | 'paused' | 'gameOver' | 'won'>('ready')
   const [showScorePopup, setShowScorePopup] = useState(false)
   const [popupScore, setPopupScore] = useState(0)
+  const [isMuted, setIsMuted] = useKV<boolean>('breakout-muted', false)
+  
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const backgroundMusicRef = useRef<{ oscillator: OscillatorNode; gainNode: GainNode } | null>(null)
   
   const gameRef = useRef({
     paddle: null as Paddle | null,
@@ -65,6 +69,127 @@ function App() {
     ballStuckCounter: 0,
     lastBallY: 0,
   })
+
+  const getAudioContext = () => {
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContext()
+    }
+    return audioContextRef.current
+  }
+
+  const playSound = (type: 'paddle' | 'block' | 'wall' | 'lose' | 'win') => {
+    if (isMuted) return
+    
+    const audioContext = getAudioContext()
+    const oscillator = audioContext.createOscillator()
+    const gainNode = audioContext.createGain()
+    
+    oscillator.connect(gainNode)
+    gainNode.connect(audioContext.destination)
+    
+    switch (type) {
+      case 'paddle':
+        oscillator.frequency.setValueAtTime(440, audioContext.currentTime)
+        oscillator.frequency.exponentialRampToValueAtTime(220, audioContext.currentTime + 0.1)
+        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1)
+        oscillator.type = 'sine'
+        break
+      
+      case 'block':
+        oscillator.frequency.setValueAtTime(800, audioContext.currentTime)
+        oscillator.frequency.exponentialRampToValueAtTime(400, audioContext.currentTime + 0.15)
+        gainNode.gain.setValueAtTime(0.25, audioContext.currentTime)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.15)
+        oscillator.type = 'square'
+        break
+      
+      case 'wall':
+        oscillator.frequency.setValueAtTime(300, audioContext.currentTime)
+        oscillator.frequency.exponentialRampToValueAtTime(200, audioContext.currentTime + 0.08)
+        gainNode.gain.setValueAtTime(0.2, audioContext.currentTime)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.08)
+        oscillator.type = 'triangle'
+        break
+      
+      case 'lose':
+        oscillator.frequency.setValueAtTime(440, audioContext.currentTime)
+        oscillator.frequency.exponentialRampToValueAtTime(110, audioContext.currentTime + 0.5)
+        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5)
+        oscillator.type = 'sawtooth'
+        break
+      
+      case 'win':
+        oscillator.frequency.setValueAtTime(523, audioContext.currentTime)
+        oscillator.frequency.setValueAtTime(659, audioContext.currentTime + 0.1)
+        oscillator.frequency.setValueAtTime(784, audioContext.currentTime + 0.2)
+        oscillator.frequency.setValueAtTime(1047, audioContext.currentTime + 0.3)
+        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.6)
+        oscillator.type = 'sine'
+        break
+    }
+    
+    oscillator.start(audioContext.currentTime)
+    oscillator.stop(audioContext.currentTime + (type === 'win' ? 0.6 : type === 'lose' ? 0.5 : 0.2))
+  }
+
+  const startBackgroundMusic = () => {
+    if (isMuted) return
+    if (backgroundMusicRef.current) return
+    
+    const audioContext = getAudioContext()
+    const oscillator = audioContext.createOscillator()
+    const gainNode = audioContext.createGain()
+    
+    oscillator.type = 'sine'
+    oscillator.frequency.setValueAtTime(220, audioContext.currentTime)
+    
+    const lfo = audioContext.createOscillator()
+    const lfoGain = audioContext.createGain()
+    lfo.frequency.setValueAtTime(0.5, audioContext.currentTime)
+    lfoGain.gain.setValueAtTime(20, audioContext.currentTime)
+    
+    lfo.connect(lfoGain)
+    lfoGain.connect(oscillator.frequency)
+    
+    oscillator.connect(gainNode)
+    gainNode.connect(audioContext.destination)
+    gainNode.gain.setValueAtTime(0.05, audioContext.currentTime)
+    
+    oscillator.start()
+    lfo.start()
+    
+    backgroundMusicRef.current = { oscillator, gainNode }
+  }
+
+  const stopBackgroundMusic = () => {
+    if (backgroundMusicRef.current) {
+      backgroundMusicRef.current.gainNode.gain.exponentialRampToValueAtTime(
+        0.001,
+        getAudioContext().currentTime + 0.3
+      )
+      setTimeout(() => {
+        if (backgroundMusicRef.current) {
+          backgroundMusicRef.current.oscillator.stop()
+          backgroundMusicRef.current = null
+        }
+      }, 300)
+    }
+  }
+
+  const toggleMute = () => {
+    setIsMuted((current) => {
+      const newMuted = !current
+      if (newMuted) {
+        stopBackgroundMusic()
+      } else if (gameState === 'playing') {
+        startBackgroundMusic()
+      }
+      return newMuted
+    })
+  }
 
   const initGame = () => {
     const canvas = canvasRef.current
@@ -162,9 +287,11 @@ function App() {
 
       if (ball.x - ball.radius < 0 || ball.x + ball.radius > canvas.width) {
         ball.dx = -ball.dx
+        playSound('wall')
       }
       if (ball.y - ball.radius < 0) {
         ball.dy = -ball.dy
+        playSound('wall')
       }
 
       if (Math.abs(ball.y - gameRef.current.lastBallY) < 0.1) {
@@ -193,6 +320,8 @@ function App() {
         const ratio = targetSpeed / currentSpeed
         ball.dx *= ratio
         ball.dy *= ratio
+        
+        playSound('paddle')
       }
 
       for (const block of blocks) {
@@ -206,6 +335,7 @@ function App() {
         ) {
           block.active = false
           ball.dy = -ball.dy
+          playSound('block')
           setScore((prev) => {
             const newScore = prev + block.points
             if (newScore > (highScore || 0)) {
@@ -220,10 +350,12 @@ function App() {
       }
 
       if (ball.y - ball.radius > canvas.height) {
+        playSound('lose')
         setLives((prev) => {
           const newLives = prev - 1
           if (newLives <= 0) {
             setGameState('gameOver')
+            stopBackgroundMusic()
             return 0
           }
           return newLives
@@ -239,7 +371,9 @@ function App() {
 
       const activeBlocks = blocks.filter((b) => b.active).length
       if (activeBlocks === 0) {
+        playSound('win')
         setGameState('won')
+        stopBackgroundMusic()
       }
     } else {
       ball.x = paddle.x + paddle.width / 2
@@ -318,6 +452,7 @@ function App() {
     if (gameState === 'ready') {
       launchBall()
       setGameState('playing')
+      startBackgroundMusic()
     }
   }
 
@@ -325,8 +460,10 @@ function App() {
     if (gameState === 'playing') {
       setGameState('paused')
       cancelAnimationFrame(gameRef.current.animationId)
+      stopBackgroundMusic()
     } else if (gameState === 'paused') {
       setGameState('playing')
+      startBackgroundMusic()
     }
   }
 
@@ -335,6 +472,7 @@ function App() {
     setLives(3)
     setGameState('ready')
     initGame()
+    stopBackgroundMusic()
   }
 
   useEffect(() => {
@@ -348,6 +486,10 @@ function App() {
 
     return () => {
       cancelAnimationFrame(gameRef.current.animationId)
+      stopBackgroundMusic()
+      if (audioContextRef.current) {
+        audioContextRef.current.close()
+      }
     }
   }, [])
 
@@ -410,6 +552,15 @@ function App() {
               </div>
               <div className="text-2xl font-semibold">{highScore}</div>
             </div>
+            <Button
+              onClick={toggleMute}
+              size="icon"
+              variant="outline"
+              className="shadow-lg"
+              style={{ boxShadow: '0 0 20px oklch(0.7 0.15 200 / 0.5)' }}
+            >
+              {isMuted ? <SpeakerSlash weight="fill" size={20} /> : <SpeakerHigh weight="fill" size={20} />}
+            </Button>
             {(gameState === 'playing' || gameState === 'paused') && (
               <Button
                 onClick={togglePause}
