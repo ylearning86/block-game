@@ -63,11 +63,11 @@ const BLOCK_COLORS = [
 ]
 
 const POWER_UP_TYPES = [
-  { type: 'multiball' as const, icon: '●●●', color: 'oklch(0.75 0.20 140)', name: 'Multi-Ball' },
-  { type: 'expandPaddle' as const, icon: '◄═►', color: 'oklch(0.7 0.15 200)', name: 'Expand Paddle' },
-  { type: 'shrinkPaddle' as const, icon: '◄─►', color: 'oklch(0.55 0.22 20)', name: 'Shrink Paddle' },
-  { type: 'speedUp' as const, icon: '►►', color: 'oklch(0.85 0.18 95)', name: 'Speed Up' },
-  { type: 'slowDown' as const, icon: '◄◄', color: 'oklch(0.6 0.22 300)', name: 'Slow Down' },
+  { type: 'multiball' as const, icon: '●●●', color: 'oklch(0.75 0.20 140)', name: 'マルチボール' },
+  { type: 'expandPaddle' as const, icon: '◄═►', color: 'oklch(0.7 0.15 200)', name: 'パドル拡大' },
+  { type: 'shrinkPaddle' as const, icon: '◄─►', color: 'oklch(0.55 0.22 20)', name: 'パドル縮小' },
+  { type: 'speedUp' as const, icon: '►►', color: 'oklch(0.85 0.18 95)', name: 'スピードアップ' },
+  { type: 'slowDown' as const, icon: '◄◄', color: 'oklch(0.6 0.22 300)', name: 'スピードダウン' },
 ]
 
 function App() {
@@ -776,15 +776,15 @@ function App() {
         <div className="absolute top-0 left-0 right-0 flex justify-between items-center mb-4 px-4 -translate-y-16">
           <div className="flex items-center gap-6">
             <div className="text-foreground">
-              <div className="text-sm uppercase tracking-wide opacity-70">Score</div>
+              <div className="text-sm tracking-wide opacity-70">スコア</div>
               <div className="text-5xl font-bold tracking-tight" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
                 {score}
               </div>
             </div>
             <div className="text-foreground">
-              <div className="text-sm uppercase tracking-wide opacity-70 flex items-center gap-1">
+              <div className="text-sm tracking-wide opacity-70 flex items-center gap-1">
                 <Target weight="fill" size={16} />
-                Level
+                レベル
               </div>
               <div className="text-3xl font-bold tracking-tight" style={{ textShadow: '0 0 15px oklch(0.65 0.25 350)' }}>
                 {level}
@@ -804,14 +804,14 @@ function App() {
           </div>
           <div className="flex items-center gap-4">
             <div className="text-right text-foreground">
-              <div className="text-sm uppercase tracking-wide opacity-70 flex items-center gap-1 justify-end">
+              <div className="text-sm tracking-wide opacity-70 flex items-center gap-1 justify-end">
                 <Trophy weight="fill" size={16} />
-                High Score
+                ハイスコア
               </div>
               <div className="text-2xl font-semibold">{highScore}</div>
             </div>
             <div className="text-right text-foreground">
-              <div className="text-sm uppercase tracking-wide opacity-70">Best Level</div>
+              <div className="text-sm tracking-wide opacity-70">最高レベル</div>
               <div className="text-2xl font-semibold">{highestLevel}</div>
             </div>
             <Button
@@ -901,15 +901,15 @@ function App() {
                 <Card className="p-8 text-center border-primary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
                   <div className="flex items-center justify-center gap-2 mb-2">
                     <Target weight="fill" size={32} className="text-primary" />
-                    <h3 className="text-2xl font-bold text-primary">Level {level}</h3>
+                    <h3 className="text-2xl font-bold text-primary">レベル {level}</h3>
                   </div>
                   <h2 className="text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
-                    {level === 1 ? 'Ready?' : 'Next Level!'}
+                    {level === 1 ? '準備OK？' : '次のレベル！'}
                   </h2>
-                  <p className="text-muted-foreground mb-6">Click or press Space to launch the ball</p>
+                  <p className="text-muted-foreground mb-6">クリックまたはスペースキーでボール発射</p>
                   <Button onClick={startGame} size="lg" className="shadow-lg">
                     <Play weight="fill" size={20} />
-                    Start {level === 1 ? 'Game' : 'Level'}
+                    {level === 1 ? 'スタート' : 'レベル開始'}
                   </Button>
                 </Card>
               </motion.div>
@@ -924,11 +924,11 @@ function App() {
               >
                 <Card className="p-8 text-center border-primary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
                   <h2 className="text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
-                    Paused
+                    一時停止
                   </h2>
                   <Button onClick={togglePause} size="lg" className="shadow-lg">
                     <Play weight="fill" size={20} />
-                    Resume
+                    再開
                   </Button>
                 </Card>
               </motion.div>
@@ -949,13 +949,13 @@ function App() {
                     <Target weight="fill" size={64} className="text-secondary mx-auto mb-4" style={{ filter: 'drop-shadow(0 0 20px oklch(0.65 0.25 350))' }} />
                   </motion.div>
                   <h2 className="text-6xl font-bold mb-2 text-secondary" style={{ textShadow: '0 0 30px oklch(0.65 0.25 350)' }}>
-                    Level {level} Complete!
+                    レベル {level} クリア！
                   </h2>
-                  <p className="text-xl text-muted-foreground mb-4">+1 Life Bonus!</p>
-                  <p className="text-2xl text-foreground mb-6">Score: {score}</p>
+                  <p className="text-xl text-muted-foreground mb-4">ライフ +1 ボーナス！</p>
+                  <p className="text-2xl text-foreground mb-6">スコア: {score}</p>
                   <Button onClick={nextLevel} size="lg" variant="secondary" className="shadow-lg">
                     <Play weight="fill" size={20} />
-                    Next Level
+                    次のレベル
                   </Button>
                 </Card>
               </motion.div>
@@ -969,14 +969,14 @@ function App() {
               >
                 <Card className="p-8 text-center border-destructive shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.55 0.22 20 / 0.5)' }}>
                   <h2 className="text-6xl font-bold mb-4 text-destructive" style={{ textShadow: '0 0 30px oklch(0.55 0.22 20)' }}>
-                    Game Over
+                    ゲームオーバー
                   </h2>
-                  <p className="text-2xl text-muted-foreground mb-2">Level Reached: {level}</p>
-                  <p className="text-2xl text-muted-foreground mb-2">Final Score</p>
+                  <p className="text-2xl text-muted-foreground mb-2">到達レベル: {level}</p>
+                  <p className="text-2xl text-muted-foreground mb-2">最終スコア</p>
                   <p className="text-5xl font-bold text-foreground mb-6">{score}</p>
                   <Button onClick={resetGame} size="lg" className="shadow-lg">
                     <ArrowsClockwise weight="bold" size={20} />
-                    Play Again
+                    もう一度プレイ
                   </Button>
                 </Card>
               </motion.div>
