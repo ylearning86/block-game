@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Heart, Play, Pause, ArrowsClockwise, Trophy, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
+import { Heart, Play, Pause, ArrowsClockwise, Trophy, SpeakerHigh, SpeakerSlash, Target } from '@phosphor-icons/react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 interface Block {
@@ -74,8 +74,10 @@ function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [score, setScore] = useState(0)
   const [lives, setLives] = useState(3)
+  const [level, setLevel] = useState(1)
   const [highScore, setHighScore] = useKV<number>('breakout-high-score', 0)
-  const [gameState, setGameState] = useState<'ready' | 'playing' | 'paused' | 'gameOver' | 'won'>('ready')
+  const [highestLevel, setHighestLevel] = useKV<number>('breakout-highest-level', 1)
+  const [gameState, setGameState] = useState<'ready' | 'playing' | 'paused' | 'gameOver' | 'won' | 'levelComplete'>('ready')
   const [showScorePopup, setShowScorePopup] = useState(false)
   const [popupScore, setPopupScore] = useState(0)
   const [isMuted, setIsMuted] = useKV<boolean>('breakout-muted', false)
@@ -227,13 +229,72 @@ function App() {
     })
   }
 
-  const initGame = () => {
+  const generateLevelPattern = (currentLevel: number, canvas: HTMLCanvasElement): Block[] => {
+    const blocks: Block[] = []
+    const blockCols = 10
+    const blockWidth = (canvas.width - 40) / blockCols
+    const blockHeight = 30
+    const powerUpChance = Math.min(0.15 + (currentLevel - 1) * 0.02, 0.3)
+
+    const patterns = [
+      (row: number, col: number) => true,
+      (row: number, col: number) => (row + col) % 2 === 0,
+      (row: number, col: number) => col % 2 === 0,
+      (row: number, col: number) => row % 2 === 0,
+      (row: number, col: number) => (row === 0 || row === 5 || col === 0 || col === 9),
+      (row: number, col: number) => Math.abs(col - 4.5) <= row / 2,
+      (row: number, col: number) => Math.abs(col - 4.5) <= (5 - row) / 2,
+      (row: number, col: number) => (col >= 3 && col <= 6) || row === 0 || row === 5,
+      (row: number, col: number) => {
+        const centerX = 4.5
+        const centerY = 2.5
+        const dist = Math.sqrt(Math.pow(col - centerX, 2) + Math.pow(row - centerY, 2))
+        return dist <= 3.5 && dist >= 1.5
+      },
+      (row: number, col: number) => (row + col) % 3 !== 1,
+    ]
+
+    const patternIndex = (currentLevel - 1) % patterns.length
+    const pattern = patterns[patternIndex]
+    const blockRows = Math.min(6 + Math.floor((currentLevel - 1) / 3), 8)
+
+    for (let row = 0; row < blockRows; row++) {
+      const colorIndex = Math.floor(row / 2) % BLOCK_COLORS.length
+      const { color, points } = BLOCK_COLORS[colorIndex]
+      const bonusPoints = Math.floor((currentLevel - 1) * 5)
+      
+      for (let col = 0; col < blockCols; col++) {
+        if (pattern(row, col)) {
+          const hasPowerUp = Math.random() < powerUpChance
+          const powerUpType = hasPowerUp ? POWER_UP_TYPES[Math.floor(Math.random() * POWER_UP_TYPES.length)].type : undefined
+          
+          blocks.push({
+            x: 20 + col * blockWidth,
+            y: 60 + row * (blockHeight + 5),
+            width: blockWidth - 5,
+            height: blockHeight,
+            color,
+            points: points + bonusPoints,
+            active: true,
+            hasPowerUp,
+            powerUpType,
+          })
+        }
+      }
+    }
+
+    return blocks
+  }
+
+  const initGame = (currentLevel: number = level) => {
     const canvas = canvasRef.current
     if (!canvas) return
 
     const paddleWidth = 120
     const paddleHeight = 20
     const ballRadius = 8
+    const baseSpeed = 5
+    const speedIncrease = Math.min((currentLevel - 1) * 0.3, 3)
 
     gameRef.current.paddle = {
       x: canvas.width / 2 - paddleWidth / 2,
@@ -250,39 +311,11 @@ function App() {
       dx: 0,
       dy: 0,
       radius: ballRadius,
-      speed: 5,
+      speed: baseSpeed + speedIncrease,
       id: ballIdCounter.current++,
     }]
 
-    const blockRows = 6
-    const blockCols = 10
-    const blockWidth = (canvas.width - 40) / blockCols
-    const blockHeight = 30
-    const blocks: Block[] = []
-
-    for (let row = 0; row < blockRows; row++) {
-      const colorIndex = Math.floor(row / 2) % BLOCK_COLORS.length
-      const { color, points } = BLOCK_COLORS[colorIndex]
-      
-      for (let col = 0; col < blockCols; col++) {
-        const hasPowerUp = Math.random() < 0.15
-        const powerUpType = hasPowerUp ? POWER_UP_TYPES[Math.floor(Math.random() * POWER_UP_TYPES.length)].type : undefined
-        
-        blocks.push({
-          x: 20 + col * blockWidth,
-          y: 60 + row * (blockHeight + 5),
-          width: blockWidth - 5,
-          height: blockHeight,
-          color,
-          points,
-          active: true,
-          hasPowerUp,
-          powerUpType,
-        })
-      }
-    }
-
-    gameRef.current.blocks = blocks
+    gameRef.current.blocks = generateLevelPattern(currentLevel, canvas)
     gameRef.current.particles = []
     gameRef.current.powerUps = []
   }
@@ -521,7 +554,7 @@ function App() {
         const activeBlocks = blocks.filter((b) => b.active).length
         if (activeBlocks === 0) {
           playSound('win')
-          setGameState('won')
+          setGameState('levelComplete')
           stopBackgroundMusic()
         }
       } else if (i === 0) {
@@ -663,12 +696,29 @@ function App() {
   const resetGame = () => {
     setScore(0)
     setLives(3)
+    setLevel(1)
     setGameState('ready')
     setActivePowerUp(null)
     if (gameRef.current.paddleEffectTimeout) {
       clearTimeout(gameRef.current.paddleEffectTimeout)
     }
-    initGame()
+    initGame(1)
+    stopBackgroundMusic()
+  }
+
+  const nextLevel = () => {
+    const newLevel = level + 1
+    setLevel(newLevel)
+    setLives((currentLives) => Math.min(currentLives + 1, 3))
+    setGameState('ready')
+    setActivePowerUp(null)
+    if (gameRef.current.paddleEffectTimeout) {
+      clearTimeout(gameRef.current.paddleEffectTimeout)
+    }
+    if (newLevel > (highestLevel || 1)) {
+      setHighestLevel(newLevel)
+    }
+    initGame(newLevel)
     stopBackgroundMusic()
   }
 
@@ -679,7 +729,7 @@ function App() {
     canvas.width = Math.min(800, window.innerWidth - 32)
     canvas.height = 600
 
-    initGame()
+    initGame(1)
 
     return () => {
       cancelAnimationFrame(gameRef.current.animationId)
@@ -707,16 +757,18 @@ function App() {
           startGame()
         } else if (gameState === 'playing' || gameState === 'paused') {
           togglePause()
+        } else if (gameState === 'levelComplete') {
+          nextLevel()
         }
       }
-      if ((e.key === 'r' || e.key === 'R') && (gameState === 'gameOver' || gameState === 'won')) {
+      if ((e.key === 'r' || e.key === 'R') && gameState === 'gameOver') {
         resetGame()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [gameState])
+  }, [gameState, level])
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -727,6 +779,15 @@ function App() {
               <div className="text-sm uppercase tracking-wide opacity-70">Score</div>
               <div className="text-5xl font-bold tracking-tight" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
                 {score}
+              </div>
+            </div>
+            <div className="text-foreground">
+              <div className="text-sm uppercase tracking-wide opacity-70 flex items-center gap-1">
+                <Target weight="fill" size={16} />
+                Level
+              </div>
+              <div className="text-3xl font-bold tracking-tight" style={{ textShadow: '0 0 15px oklch(0.65 0.25 350)' }}>
+                {level}
               </div>
             </div>
             <div className="flex gap-2">
@@ -748,6 +809,10 @@ function App() {
                 High Score
               </div>
               <div className="text-2xl font-semibold">{highScore}</div>
+            </div>
+            <div className="text-right text-foreground">
+              <div className="text-sm uppercase tracking-wide opacity-70">Best Level</div>
+              <div className="text-2xl font-semibold">{highestLevel}</div>
             </div>
             <Button
               onClick={toggleMute}
@@ -834,13 +899,17 @@ function App() {
                 className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm rounded-lg"
               >
                 <Card className="p-8 text-center border-primary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
+                  <div className="flex items-center justify-center gap-2 mb-2">
+                    <Target weight="fill" size={32} className="text-primary" />
+                    <h3 className="text-2xl font-bold text-primary">Level {level}</h3>
+                  </div>
                   <h2 className="text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
-                    Ready?
+                    {level === 1 ? 'Ready?' : 'Next Level!'}
                   </h2>
                   <p className="text-muted-foreground mb-6">Click or press Space to launch the ball</p>
                   <Button onClick={startGame} size="lg" className="shadow-lg">
                     <Play weight="fill" size={20} />
-                    Start Game
+                    Start {level === 1 ? 'Game' : 'Level'}
                   </Button>
                 </Card>
               </motion.div>
@@ -865,6 +934,33 @@ function App() {
               </motion.div>
             )}
 
+            {gameState === 'levelComplete' && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="absolute inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm rounded-lg"
+              >
+                <Card className="p-8 text-center border-secondary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.65 0.25 350 / 0.5)' }}>
+                  <motion.div
+                    initial={{ scale: 0.5, rotate: -10 }}
+                    animate={{ scale: 1, rotate: 0 }}
+                    transition={{ type: 'spring', bounce: 0.5 }}
+                  >
+                    <Target weight="fill" size={64} className="text-secondary mx-auto mb-4" style={{ filter: 'drop-shadow(0 0 20px oklch(0.65 0.25 350))' }} />
+                  </motion.div>
+                  <h2 className="text-6xl font-bold mb-2 text-secondary" style={{ textShadow: '0 0 30px oklch(0.65 0.25 350)' }}>
+                    Level {level} Complete!
+                  </h2>
+                  <p className="text-xl text-muted-foreground mb-4">+1 Life Bonus!</p>
+                  <p className="text-2xl text-foreground mb-6">Score: {score}</p>
+                  <Button onClick={nextLevel} size="lg" variant="secondary" className="shadow-lg">
+                    <Play weight="fill" size={20} />
+                    Next Level
+                  </Button>
+                </Card>
+              </motion.div>
+            )}
+
             {gameState === 'gameOver' && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}
@@ -875,29 +971,10 @@ function App() {
                   <h2 className="text-6xl font-bold mb-4 text-destructive" style={{ textShadow: '0 0 30px oklch(0.55 0.22 20)' }}>
                     Game Over
                   </h2>
+                  <p className="text-2xl text-muted-foreground mb-2">Level Reached: {level}</p>
                   <p className="text-2xl text-muted-foreground mb-2">Final Score</p>
                   <p className="text-5xl font-bold text-foreground mb-6">{score}</p>
                   <Button onClick={resetGame} size="lg" className="shadow-lg">
-                    <ArrowsClockwise weight="bold" size={20} />
-                    Play Again
-                  </Button>
-                </Card>
-              </motion.div>
-            )}
-
-            {gameState === 'won' && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="absolute inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm rounded-lg"
-              >
-                <Card className="p-8 text-center border-secondary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.65 0.25 350 / 0.5)' }}>
-                  <h2 className="text-6xl font-bold mb-4 text-secondary" style={{ textShadow: '0 0 30px oklch(0.65 0.25 350)' }}>
-                    You Win!
-                  </h2>
-                  <p className="text-2xl text-muted-foreground mb-2">Final Score</p>
-                  <p className="text-5xl font-bold text-foreground mb-6">{score}</p>
-                  <Button onClick={resetGame} size="lg" variant="secondary" className="shadow-lg">
                     <ArrowsClockwise weight="bold" size={20} />
                     Play Again
                   </Button>

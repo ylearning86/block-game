@@ -57,7 +57,7 @@ This is a single-screen game with multiple interactive features including game s
 **Power-Up System**
 - Functionality: Special power-ups drop from certain blocks when destroyed
 - Purpose: Adds variety and strategic depth to gameplay with temporary modifiers
-- Trigger: Breaking blocks that contain power-ups (15% chance per block)
+- Trigger: Breaking blocks that contain power-ups (15% base chance, increases 2% per level up to 30%)
 - Progression: Block with power-up destroyed → Power-up capsule falls → Player catches with paddle → Effect activates with notification
 - Success criteria: Five power-up types work correctly, effects are temporary, visual feedback is clear
 - Power-Up Types:
@@ -67,16 +67,43 @@ This is a single-screen game with multiple interactive features including game s
   - **Speed Up** (►►): Increases ball speed by 30% permanently
   - **Slow Down** (◄◄): Decreases ball speed by 30% permanently
 
+**Progressive Level System**
+- Functionality: Multiple levels with increasing difficulty and unique block patterns
+- Purpose: Provides long-term progression and variety to maintain player engagement
+- Trigger: Clearing all blocks in current level
+- Progression: All blocks cleared → Level complete screen → Player continues → New level loads with different pattern and increased difficulty
+- Success criteria: 10 unique block patterns cycling throughout levels, difficulty scales smoothly, level counter persists as high score
+- Difficulty Scaling:
+  - **Ball Speed**: Increases by 0.3 per level (capped at +3.0)
+  - **Block Rows**: Starts at 6, increases by 1 every 3 levels (capped at 8)
+  - **Points per Block**: Bonus +5 points per block for each level completed
+  - **Power-Up Frequency**: Increases by 2% per level (15% base, capped at 30%)
+  - **Life Bonus**: +1 life (capped at 3) when completing each level
+- Block Patterns:
+  - Level 1: Full grid (classic)
+  - Level 2: Checkerboard pattern
+  - Level 3: Vertical stripes
+  - Level 4: Horizontal stripes
+  - Level 5: Frame/border pattern
+  - Level 6: Triangle expanding down
+  - Level 7: Triangle expanding up
+  - Level 8: Plus sign pattern
+  - Level 9: Ring/donut pattern
+  - Level 10: Dense alternating pattern
+  - Levels 11+: Patterns repeat with increased difficulty
+
 ## Edge Case Handling
 
 - **Ball stuck in loop**: If ball bounces in repetitive pattern for 10+ seconds, add slight random angle variation
 - **Paddle edge hits**: Ball hitting paddle corners bounces at sharper angles for strategic play
 - **Multiple rapid collisions**: Ensure only one collision processed per block per bounce to prevent scoring glitches
 - **Window resize**: Pause game and scale play area proportionally to maintain aspect ratio
-- **Fast ball speed**: Cap maximum ball speed to keep game playable
+- **Fast ball speed**: Cap maximum ball speed to keep game playable even at high levels
 - **Multiple balls**: When multiple balls are active, only lose life when all balls are lost; extra balls can be removed independently
 - **Power-up stacking**: Paddle size changes can stack temporarily; speed changes are cumulative
 - **Power-up at game end**: Power-ups disappear when game ends or is reset
+- **Level progression with no lives**: Game ends and resets to level 1 when all lives are lost
+- **High level tracking**: Both high score and highest level reached are persisted separately
 
 ## Design Direction
 
@@ -114,9 +141,9 @@ Animations should enhance the arcade feel with snappy, high-energy transitions -
 
 ## Component Selection
 
-- **Components**: Card for game over/win overlay dialogs, Button for restart/start actions with neon glow effect, Progress for lives display as visual hearts
-- **Customizations**: Custom Canvas component for game rendering, custom particle system for block destruction effects, animated score popup component, power-up notification overlay with animated entrance/exit
-- **States**: Buttons have hover state with increased glow intensity and scale (1.05x), active state with reduced glow; paddle has subtle shadow glow that intensifies with movement; mute button toggles between speaker icons; power-ups have glowing boxes that pulse while falling
-- **Icon Selection**: Heart (filled/outline) for lives, Play/Pause for game controls, ArrowsClockwise for restart, Trophy for high score, SpeakerHigh/SpeakerSlash for audio toggle
-- **Spacing**: Game canvas fills container with 8px padding, UI overlay elements use 16px gaps, score display has 24px top margin, buttons use 12px internal padding
-- **Mobile**: Touch controls with invisible overlay zones (left half = move left, right half = move right), slightly larger paddle for easier control, reduced block rows for better visibility on smaller screens
+- **Components**: Card for game over/win/level complete overlay dialogs, Button for restart/start/next level actions with neon glow effect, Progress for lives display as visual hearts
+- **Customizations**: Custom Canvas component for game rendering, custom particle system for block destruction effects, animated score popup component, power-up notification overlay with animated entrance/exit, level indicator with badge styling
+- **States**: Buttons have hover state with increased glow intensity and scale (1.05x), active state with reduced glow; paddle has subtle shadow glow that intensifies with movement; mute button toggles between speaker icons; power-ups have glowing boxes that pulse while falling; level complete screen has spring animation on icon
+- **Icon Selection**: Heart (filled/outline) for lives, Play/Pause for game controls, ArrowsClockwise for restart, Trophy for high score, SpeakerHigh/SpeakerSlash for audio toggle, Target for level indicator
+- **Spacing**: Game canvas fills container with 8px padding, UI overlay elements use 16px gaps, score/level display has 24px top margin, buttons use 12px internal padding
+- **Mobile**: Touch controls with invisible overlay zones (left half = move left, right half = move right), slightly larger paddle for easier control, reduced block rows for better visibility on smaller screens, level indicator stacked vertically in header
