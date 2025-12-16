@@ -8,6 +8,8 @@
   
   body {
     font-family: 'Space Grotesk', sans-serif;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 

@@ -656,7 +656,8 @@ function App() {
     const canvas = canvasRef.current
     if (!canvas || !gameRef.current.paddle) return
     const rect = canvas.getBoundingClientRect()
-    const mouseX = e.clientX - rect.left
+    const scaleX = canvas.width / rect.width
+    const mouseX = (e.clientX - rect.left) * scaleX
     gameRef.current.paddle.x = Math.max(
       0,
       Math.min(mouseX - gameRef.current.paddle.width / 2, canvas.width - gameRef.current.paddle.width)
@@ -664,14 +665,29 @@ function App() {
   }
 
   const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault()
     const canvas = canvasRef.current
     if (!canvas || !gameRef.current.paddle) return
     const rect = canvas.getBoundingClientRect()
-    const touchX = e.touches[0].clientX - rect.left
+    const scaleX = canvas.width / rect.width
+    const touchX = (e.touches[0].clientX - rect.left) * scaleX
     gameRef.current.paddle.x = Math.max(
       0,
       Math.min(touchX - gameRef.current.paddle.width / 2, canvas.width - gameRef.current.paddle.width)
     )
+  }
+
+  const handleClick = () => {
+    if (gameState === 'ready') {
+      startGame()
+    }
+  }
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault()
+    if (gameState === 'ready') {
+      startGame()
+    }
   }
 
   const startGame = () => {
@@ -726,12 +742,19 @@ function App() {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    canvas.width = Math.min(800, window.innerWidth - 32)
-    canvas.height = 600
+    const updateCanvasSize = () => {
+      const maxWidth = Math.min(800, window.innerWidth - 32)
+      const maxHeight = Math.min(600, window.innerHeight - 200)
+      canvas.width = maxWidth
+      canvas.height = maxHeight
+      initGame(level)
+    }
 
-    initGame(1)
+    updateCanvasSize()
+    window.addEventListener('resize', updateCanvasSize)
 
     return () => {
+      window.removeEventListener('resize', updateCanvasSize)
       cancelAnimationFrame(gameRef.current.animationId)
       stopBackgroundMusic()
       if (audioContextRef.current) {
@@ -771,46 +794,47 @@ function App() {
   }, [gameState, level])
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="relative">
-        <div className="absolute top-0 left-0 right-0 flex justify-between items-center mb-4 px-4 -translate-y-16">
-          <div className="flex items-center gap-6">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 overflow-hidden">
+      <div className="relative w-full max-w-4xl">
+        <div className="absolute top-0 left-0 right-0 flex flex-wrap justify-between items-center gap-4 mb-4 px-2 md:px-4 -translate-y-16 md:-translate-y-20">
+          <div className="flex items-center gap-3 md:gap-6">
             <div className="text-foreground">
-              <div className="text-sm tracking-wide opacity-70">スコア</div>
-              <div className="text-5xl font-bold tracking-tight" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
+              <div className="text-xs md:text-sm tracking-wide opacity-70">スコア</div>
+              <div className="text-3xl md:text-5xl font-bold tracking-tight" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
                 {score}
               </div>
             </div>
             <div className="text-foreground">
-              <div className="text-sm tracking-wide opacity-70 flex items-center gap-1">
-                <Target weight="fill" size={16} />
+              <div className="text-xs md:text-sm tracking-wide opacity-70 flex items-center gap-1">
+                <Target weight="fill" size={14} className="md:hidden" />
+                <Target weight="fill" size={16} className="hidden md:block" />
                 レベル
               </div>
-              <div className="text-3xl font-bold tracking-tight" style={{ textShadow: '0 0 15px oklch(0.65 0.25 350)' }}>
+              <div className="text-2xl md:text-3xl font-bold tracking-tight" style={{ textShadow: '0 0 15px oklch(0.65 0.25 350)' }}>
                 {level}
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-1 md:gap-2">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Heart
                   key={i}
                   weight={i < lives ? 'fill' : 'regular'}
-                  size={32}
-                  className={i < lives ? 'text-secondary' : 'text-muted'}
+                  size={24}
+                  className={`md:w-8 md:h-8 ${i < lives ? 'text-secondary' : 'text-muted'}`}
                   style={i < lives ? { filter: 'drop-shadow(0 0 8px oklch(0.65 0.25 350))' } : {}}
                 />
               ))}
             </div>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right text-foreground">
+          <div className="flex items-center gap-2 md:gap-4">
+            <div className="text-right text-foreground hidden md:block">
               <div className="text-sm tracking-wide opacity-70 flex items-center gap-1 justify-end">
                 <Trophy weight="fill" size={16} />
                 ハイスコア
               </div>
               <div className="text-2xl font-semibold">{highScore}</div>
             </div>
-            <div className="text-right text-foreground">
+            <div className="text-right text-foreground hidden md:block">
               <div className="text-sm tracking-wide opacity-70">最高レベル</div>
               <div className="text-2xl font-semibold">{highestLevel}</div>
             </div>
@@ -818,19 +842,19 @@ function App() {
               onClick={toggleMute}
               size="icon"
               variant="outline"
-              className="shadow-lg"
+              className="shadow-lg w-8 h-8 md:w-10 md:h-10"
               style={{ boxShadow: '0 0 20px oklch(0.7 0.15 200 / 0.5)' }}
             >
-              {isMuted ? <SpeakerSlash weight="fill" size={20} /> : <SpeakerHigh weight="fill" size={20} />}
+              {isMuted ? <SpeakerSlash weight="fill" size={16} className="md:w-5 md:h-5" /> : <SpeakerHigh weight="fill" size={16} className="md:w-5 md:h-5" />}
             </Button>
             {(gameState === 'playing' || gameState === 'paused') && (
               <Button
                 onClick={togglePause}
                 size="icon"
-                className="shadow-lg"
+                className="shadow-lg w-8 h-8 md:w-10 md:h-10"
                 style={{ boxShadow: '0 0 20px oklch(0.7 0.15 200 / 0.5)' }}
               >
-                {gameState === 'playing' ? <Pause weight="fill" size={20} /> : <Play weight="fill" size={20} />}
+                {gameState === 'playing' ? <Pause weight="fill" size={16} className="md:w-5 md:h-5" /> : <Play weight="fill" size={16} className="md:w-5 md:h-5" />}
               </Button>
             )}
           </div>
@@ -841,11 +865,13 @@ function App() {
             ref={canvasRef}
             onMouseMove={handleMouseMove}
             onTouchMove={handleTouchMove}
-            onClick={gameState === 'ready' ? startGame : undefined}
-            className="border-2 border-primary rounded-lg shadow-2xl cursor-none"
+            onTouchStart={handleTouchStart}
+            onClick={handleClick}
+            className="border-2 border-primary rounded-lg shadow-2xl touch-none"
             style={{
               boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.3), inset 0 0 60px oklch(0.7 0.15 200 / 0.1)',
               background: 'radial-gradient(circle at 50% 50%, oklch(0.18 0.03 250), oklch(0.12 0.02 250))',
+              cursor: gameState === 'playing' || gameState === 'paused' ? 'none' : 'pointer',
             }}
           />
 
@@ -898,15 +924,15 @@ function App() {
                 exit={{ opacity: 0 }}
                 className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm rounded-lg"
               >
-                <Card className="p-8 text-center border-primary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
+                <Card className="p-6 md:p-8 text-center border-primary shadow-2xl mx-4" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
                   <div className="flex items-center justify-center gap-2 mb-2">
-                    <Target weight="fill" size={32} className="text-primary" />
-                    <h3 className="text-2xl font-bold text-primary">レベル {level}</h3>
+                    <Target weight="fill" size={28} className="text-primary md:w-8 md:h-8" />
+                    <h3 className="text-xl md:text-2xl font-bold text-primary">レベル {level}</h3>
                   </div>
-                  <h2 className="text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
+                  <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
                     {level === 1 ? '準備OK？' : '次のレベル！'}
                   </h2>
-                  <p className="text-muted-foreground mb-6">クリックまたはスペースキーでボール発射</p>
+                  <p className="text-sm md:text-base text-muted-foreground mb-6">タップまたはクリックでボール発射</p>
                   <Button onClick={startGame} size="lg" className="shadow-lg">
                     <Play weight="fill" size={20} />
                     {level === 1 ? 'スタート' : 'レベル開始'}
@@ -922,8 +948,8 @@ function App() {
                 exit={{ opacity: 0 }}
                 className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm rounded-lg"
               >
-                <Card className="p-8 text-center border-primary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
-                  <h2 className="text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
+                <Card className="p-6 md:p-8 text-center border-primary shadow-2xl mx-4" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
+                  <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
                     一時停止
                   </h2>
                   <Button onClick={togglePause} size="lg" className="shadow-lg">
@@ -940,19 +966,19 @@ function App() {
                 animate={{ opacity: 1, scale: 1 }}
                 className="absolute inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm rounded-lg"
               >
-                <Card className="p-8 text-center border-secondary shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.65 0.25 350 / 0.5)' }}>
+                <Card className="p-6 md:p-8 text-center border-secondary shadow-2xl mx-4" style={{ boxShadow: '0 0 40px oklch(0.65 0.25 350 / 0.5)' }}>
                   <motion.div
                     initial={{ scale: 0.5, rotate: -10 }}
                     animate={{ scale: 1, rotate: 0 }}
                     transition={{ type: 'spring', bounce: 0.5 }}
                   >
-                    <Target weight="fill" size={64} className="text-secondary mx-auto mb-4" style={{ filter: 'drop-shadow(0 0 20px oklch(0.65 0.25 350))' }} />
+                    <Target weight="fill" size={48} className="md:w-16 md:h-16 text-secondary mx-auto mb-4" style={{ filter: 'drop-shadow(0 0 20px oklch(0.65 0.25 350))' }} />
                   </motion.div>
-                  <h2 className="text-6xl font-bold mb-2 text-secondary" style={{ textShadow: '0 0 30px oklch(0.65 0.25 350)' }}>
+                  <h2 className="text-4xl md:text-6xl font-bold mb-2 text-secondary" style={{ textShadow: '0 0 30px oklch(0.65 0.25 350)' }}>
                     レベル {level} クリア！
                   </h2>
-                  <p className="text-xl text-muted-foreground mb-4">ライフ +1 ボーナス！</p>
-                  <p className="text-2xl text-foreground mb-6">スコア: {score}</p>
+                  <p className="text-lg md:text-xl text-muted-foreground mb-4">ライフ +1 ボーナス！</p>
+                  <p className="text-xl md:text-2xl text-foreground mb-6">スコア: {score}</p>
                   <Button onClick={nextLevel} size="lg" variant="secondary" className="shadow-lg">
                     <Play weight="fill" size={20} />
                     次のレベル
@@ -967,13 +993,13 @@ function App() {
                 animate={{ opacity: 1, scale: 1 }}
                 className="absolute inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm rounded-lg"
               >
-                <Card className="p-8 text-center border-destructive shadow-2xl" style={{ boxShadow: '0 0 40px oklch(0.55 0.22 20 / 0.5)' }}>
-                  <h2 className="text-6xl font-bold mb-4 text-destructive" style={{ textShadow: '0 0 30px oklch(0.55 0.22 20)' }}>
+                <Card className="p-6 md:p-8 text-center border-destructive shadow-2xl mx-4" style={{ boxShadow: '0 0 40px oklch(0.55 0.22 20 / 0.5)' }}>
+                  <h2 className="text-4xl md:text-6xl font-bold mb-4 text-destructive" style={{ textShadow: '0 0 30px oklch(0.55 0.22 20)' }}>
                     ゲームオーバー
                   </h2>
-                  <p className="text-2xl text-muted-foreground mb-2">到達レベル: {level}</p>
-                  <p className="text-2xl text-muted-foreground mb-2">最終スコア</p>
-                  <p className="text-5xl font-bold text-foreground mb-6">{score}</p>
+                  <p className="text-lg md:text-2xl text-muted-foreground mb-2">到達レベル: {level}</p>
+                  <p className="text-lg md:text-2xl text-muted-foreground mb-2">最終スコア</p>
+                  <p className="text-4xl md:text-5xl font-bold text-foreground mb-6">{score}</p>
                   <Button onClick={resetGame} size="lg" className="shadow-lg">
                     <ArrowsClockwise weight="bold" size={20} />
                     もう一度プレイ
