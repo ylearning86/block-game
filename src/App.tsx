@@ -13,6 +13,8 @@ interface Block {
   color: string
   points: number
   active: boolean
+  hasPowerUp?: boolean
+  powerUpType?: 'multiball' | 'expandPaddle' | 'shrinkPaddle' | 'speedUp' | 'slowDown'
 }
 
 interface Ball {
@@ -22,6 +24,7 @@ interface Ball {
   dy: number
   radius: number
   speed: number
+  id: number
 }
 
 interface Paddle {
@@ -29,6 +32,7 @@ interface Paddle {
   y: number
   width: number
   height: number
+  normalWidth: number
 }
 
 interface Particle {
@@ -40,10 +44,30 @@ interface Particle {
   color: string
 }
 
+interface PowerUp {
+  x: number
+  y: number
+  dy: number
+  width: number
+  height: number
+  type: 'multiball' | 'expandPaddle' | 'shrinkPaddle' | 'speedUp' | 'slowDown'
+  active: boolean
+  icon: string
+  color: string
+}
+
 const BLOCK_COLORS = [
   { color: 'oklch(0.85 0.18 95)', points: 50, name: 'yellow' },
   { color: 'oklch(0.6 0.22 300)', points: 30, name: 'purple' },
   { color: 'oklch(0.75 0.20 140)', points: 10, name: 'green' },
+]
+
+const POWER_UP_TYPES = [
+  { type: 'multiball' as const, icon: '●●●', color: 'oklch(0.75 0.20 140)', name: 'Multi-Ball' },
+  { type: 'expandPaddle' as const, icon: '◄═►', color: 'oklch(0.7 0.15 200)', name: 'Expand Paddle' },
+  { type: 'shrinkPaddle' as const, icon: '◄─►', color: 'oklch(0.55 0.22 20)', name: 'Shrink Paddle' },
+  { type: 'speedUp' as const, icon: '►►', color: 'oklch(0.85 0.18 95)', name: 'Speed Up' },
+  { type: 'slowDown' as const, icon: '◄◄', color: 'oklch(0.6 0.22 300)', name: 'Slow Down' },
 ]
 
 function App() {
@@ -55,19 +79,23 @@ function App() {
   const [showScorePopup, setShowScorePopup] = useState(false)
   const [popupScore, setPopupScore] = useState(0)
   const [isMuted, setIsMuted] = useKV<boolean>('breakout-muted', false)
+  const [activePowerUp, setActivePowerUp] = useState<string | null>(null)
+  const ballIdCounter = useRef(0)
   
   const audioContextRef = useRef<AudioContext | null>(null)
   const backgroundMusicRef = useRef<{ oscillator: OscillatorNode; gainNode: GainNode } | null>(null)
   
   const gameRef = useRef({
     paddle: null as Paddle | null,
-    ball: null as Ball | null,
+    balls: [] as Ball[],
     blocks: [] as Block[],
     particles: [] as Particle[],
+    powerUps: [] as PowerUp[],
     mouseX: 0,
     animationId: 0,
     ballStuckCounter: 0,
     lastBallY: 0,
+    paddleEffectTimeout: null as NodeJS.Timeout | null,
   })
 
   const getAudioContext = () => {
@@ -77,7 +105,7 @@ function App() {
     return audioContextRef.current
   }
 
-  const playSound = (type: 'paddle' | 'block' | 'wall' | 'lose' | 'win') => {
+  const playSound = (type: 'paddle' | 'block' | 'wall' | 'lose' | 'win' | 'powerup') => {
     if (isMuted) return
     
     const audioContext = getAudioContext()
@@ -129,10 +157,18 @@ function App() {
         gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.6)
         oscillator.type = 'sine'
         break
+      
+      case 'powerup':
+        oscillator.frequency.setValueAtTime(600, audioContext.currentTime)
+        oscillator.frequency.exponentialRampToValueAtTime(1200, audioContext.currentTime + 0.2)
+        gainNode.gain.setValueAtTime(0.25, audioContext.currentTime)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2)
+        oscillator.type = 'sine'
+        break
     }
     
     oscillator.start(audioContext.currentTime)
-    oscillator.stop(audioContext.currentTime + (type === 'win' ? 0.6 : type === 'lose' ? 0.5 : 0.2))
+    oscillator.stop(audioContext.currentTime + (type === 'win' ? 0.6 : type === 'lose' ? 0.5 : type === 'powerup' ? 0.2 : 0.2))
   }
 
   const startBackgroundMusic = () => {
@@ -204,16 +240,19 @@ function App() {
       y: canvas.height - 40,
       width: paddleWidth,
       height: paddleHeight,
+      normalWidth: paddleWidth,
     }
 
-    gameRef.current.ball = {
+    ballIdCounter.current = 0
+    gameRef.current.balls = [{
       x: canvas.width / 2,
       y: canvas.height - 60,
       dx: 0,
       dy: 0,
       radius: ballRadius,
       speed: 5,
-    }
+      id: ballIdCounter.current++,
+    }]
 
     const blockRows = 6
     const blockCols = 10
@@ -226,6 +265,9 @@ function App() {
       const { color, points } = BLOCK_COLORS[colorIndex]
       
       for (let col = 0; col < blockCols; col++) {
+        const hasPowerUp = Math.random() < 0.15
+        const powerUpType = hasPowerUp ? POWER_UP_TYPES[Math.floor(Math.random() * POWER_UP_TYPES.length)].type : undefined
+        
         blocks.push({
           x: 20 + col * blockWidth,
           y: 60 + row * (blockHeight + 5),
@@ -234,19 +276,23 @@ function App() {
           color,
           points,
           active: true,
+          hasPowerUp,
+          powerUpType,
         })
       }
     }
 
     gameRef.current.blocks = blocks
     gameRef.current.particles = []
+    gameRef.current.powerUps = []
   }
 
-  const launchBall = () => {
-    if (!gameRef.current.ball) return
+  const launchBall = (ball?: Ball) => {
+    const targetBall = ball || gameRef.current.balls[0]
+    if (!targetBall) return
     const angle = (Math.random() - 0.5) * Math.PI / 3 - Math.PI / 2
-    gameRef.current.ball.dx = Math.sin(angle) * gameRef.current.ball.speed
-    gameRef.current.ball.dy = Math.cos(angle) * gameRef.current.ball.speed
+    targetBall.dx = Math.sin(angle) * targetBall.speed
+    targetBall.dy = Math.cos(angle) * targetBall.speed
   }
 
   const createParticles = (x: number, y: number, color: string) => {
@@ -272,112 +318,236 @@ function App() {
     setTimeout(() => setShowScorePopup(false), 800)
   }
 
+  const applyPowerUp = (type: 'multiball' | 'expandPaddle' | 'shrinkPaddle' | 'speedUp' | 'slowDown') => {
+    const canvas = canvasRef.current
+    const { paddle, balls } = gameRef.current
+    if (!canvas || !paddle) return
+
+    playSound('powerup')
+    const powerUpInfo = POWER_UP_TYPES.find(p => p.type === type)
+    setActivePowerUp(powerUpInfo?.name || null)
+    setTimeout(() => setActivePowerUp(null), 2000)
+
+    if (gameRef.current.paddleEffectTimeout) {
+      clearTimeout(gameRef.current.paddleEffectTimeout)
+    }
+
+    switch (type) {
+      case 'multiball':
+        const primaryBall = balls[0]
+        if (primaryBall && (primaryBall.dx !== 0 || primaryBall.dy !== 0)) {
+          for (let i = 0; i < 2; i++) {
+            const angle = (Math.random() - 0.5) * Math.PI / 2 - Math.PI / 2
+            const newBall: Ball = {
+              x: primaryBall.x,
+              y: primaryBall.y,
+              dx: Math.sin(angle) * primaryBall.speed,
+              dy: Math.cos(angle) * primaryBall.speed,
+              radius: primaryBall.radius,
+              speed: primaryBall.speed,
+              id: ballIdCounter.current++,
+            }
+            balls.push(newBall)
+          }
+        }
+        break
+
+      case 'expandPaddle':
+        paddle.width = Math.min(paddle.normalWidth * 1.5, canvas.width * 0.3)
+        gameRef.current.paddleEffectTimeout = setTimeout(() => {
+          if (paddle) paddle.width = paddle.normalWidth
+        }, 10000)
+        break
+
+      case 'shrinkPaddle':
+        paddle.width = Math.max(paddle.normalWidth * 0.6, 60)
+        gameRef.current.paddleEffectTimeout = setTimeout(() => {
+          if (paddle) paddle.width = paddle.normalWidth
+        }, 8000)
+        break
+
+      case 'speedUp':
+        balls.forEach(ball => {
+          if (ball.dx !== 0 || ball.dy !== 0) {
+            ball.speed = Math.min(ball.speed * 1.3, 12)
+            const currentSpeed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy)
+            const ratio = ball.speed / currentSpeed
+            ball.dx *= ratio
+            ball.dy *= ratio
+          }
+        })
+        break
+
+      case 'slowDown':
+        balls.forEach(ball => {
+          if (ball.dx !== 0 || ball.dy !== 0) {
+            ball.speed = Math.max(ball.speed * 0.7, 3)
+            const currentSpeed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy)
+            const ratio = ball.speed / currentSpeed
+            ball.dx *= ratio
+            ball.dy *= ratio
+          }
+        })
+        break
+    }
+  }
+
+  const createPowerUp = (block: Block) => {
+    if (!block.hasPowerUp || !block.powerUpType) return
+
+    const powerUpInfo = POWER_UP_TYPES.find(p => p.type === block.powerUpType)
+    if (!powerUpInfo) return
+
+    gameRef.current.powerUps.push({
+      x: block.x + block.width / 2 - 15,
+      y: block.y,
+      dy: 2,
+      width: 30,
+      height: 30,
+      type: block.powerUpType,
+      active: true,
+      icon: powerUpInfo.icon,
+      color: powerUpInfo.color,
+    })
+  }
+
   const gameLoop = () => {
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
-    if (!canvas || !ctx || !gameRef.current.paddle || !gameRef.current.ball) return
+    if (!canvas || !ctx || !gameRef.current.paddle) return
 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
 
-    const { paddle, ball, blocks, particles } = gameRef.current
+    const { paddle, balls, blocks, particles, powerUps } = gameRef.current
 
-    if (ball.dx !== 0 || ball.dy !== 0) {
-      ball.x += ball.dx
-      ball.y += ball.dy
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const ball = balls[i]
 
-      if (ball.x - ball.radius < 0 || ball.x + ball.radius > canvas.width) {
-        ball.dx = -ball.dx
-        playSound('wall')
-      }
-      if (ball.y - ball.radius < 0) {
-        ball.dy = -ball.dy
-        playSound('wall')
-      }
+      if (ball.dx !== 0 || ball.dy !== 0) {
+        ball.x += ball.dx
+        ball.y += ball.dy
 
-      if (Math.abs(ball.y - gameRef.current.lastBallY) < 0.1) {
-        gameRef.current.ballStuckCounter++
-        if (gameRef.current.ballStuckCounter > 180) {
-          ball.dx += (Math.random() - 0.5) * 0.5
-          gameRef.current.ballStuckCounter = 0
+        if (ball.x - ball.radius < 0 || ball.x + ball.radius > canvas.width) {
+          ball.dx = -ball.dx
+          playSound('wall')
         }
-      } else {
-        gameRef.current.ballStuckCounter = 0
-      }
-      gameRef.current.lastBallY = ball.y
+        if (ball.y - ball.radius < 0) {
+          ball.dy = -ball.dy
+          playSound('wall')
+        }
 
-      if (
-        ball.y + ball.radius > paddle.y &&
-        ball.y - ball.radius < paddle.y + paddle.height &&
-        ball.x > paddle.x &&
-        ball.x < paddle.x + paddle.width
-      ) {
-        const hitPos = (ball.x - paddle.x) / paddle.width - 0.5
-        ball.dx = hitPos * 8
-        ball.dy = -Math.abs(ball.dy)
-        
-        const currentSpeed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy)
-        const targetSpeed = Math.min(ball.speed * 1.1, 10)
-        const ratio = targetSpeed / currentSpeed
-        ball.dx *= ratio
-        ball.dy *= ratio
-        
-        playSound('paddle')
-      }
-
-      for (const block of blocks) {
-        if (!block.active) continue
+        if (i === 0) {
+          if (Math.abs(ball.y - gameRef.current.lastBallY) < 0.1) {
+            gameRef.current.ballStuckCounter++
+            if (gameRef.current.ballStuckCounter > 180) {
+              ball.dx += (Math.random() - 0.5) * 0.5
+              gameRef.current.ballStuckCounter = 0
+            }
+          } else {
+            gameRef.current.ballStuckCounter = 0
+          }
+          gameRef.current.lastBallY = ball.y
+        }
 
         if (
-          ball.x + ball.radius > block.x &&
-          ball.x - ball.radius < block.x + block.width &&
-          ball.y + ball.radius > block.y &&
-          ball.y - ball.radius < block.y + block.height
+          ball.y + ball.radius > paddle.y &&
+          ball.y - ball.radius < paddle.y + paddle.height &&
+          ball.x > paddle.x &&
+          ball.x < paddle.x + paddle.width
         ) {
-          block.active = false
-          ball.dy = -ball.dy
-          playSound('block')
-          setScore((prev) => {
-            const newScore = prev + block.points
-            if (newScore > (highScore || 0)) {
-              setHighScore(newScore)
-            }
-            return newScore
-          })
-          showScore(block.points)
-          createParticles(block.x + block.width / 2, block.y + block.height / 2, block.color)
-          break
+          const hitPos = (ball.x - paddle.x) / paddle.width - 0.5
+          ball.dx = hitPos * 8
+          ball.dy = -Math.abs(ball.dy)
+          
+          const currentSpeed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy)
+          const targetSpeed = Math.min(ball.speed * 1.1, 10)
+          const ratio = targetSpeed / currentSpeed
+          ball.dx *= ratio
+          ball.dy *= ratio
+          
+          playSound('paddle')
         }
-      }
 
-      if (ball.y - ball.radius > canvas.height) {
-        playSound('lose')
-        setLives((prev) => {
-          const newLives = prev - 1
-          if (newLives <= 0) {
-            setGameState('gameOver')
-            stopBackgroundMusic()
-            return 0
+        for (const block of blocks) {
+          if (!block.active) continue
+
+          if (
+            ball.x + ball.radius > block.x &&
+            ball.x - ball.radius < block.x + block.width &&
+            ball.y + ball.radius > block.y &&
+            ball.y - ball.radius < block.y + block.height
+          ) {
+            block.active = false
+            ball.dy = -ball.dy
+            playSound('block')
+            setScore((prev) => {
+              const newScore = prev + block.points
+              if (newScore > (highScore || 0)) {
+                setHighScore(newScore)
+              }
+              return newScore
+            })
+            showScore(block.points)
+            createParticles(block.x + block.width / 2, block.y + block.height / 2, block.color)
+            createPowerUp(block)
+            break
           }
-          return newLives
-        })
-        ball.x = canvas.width / 2
-        ball.y = canvas.height - 60
-        ball.dx = 0
-        ball.dy = 0
-        if (lives > 1) {
-          setGameState('ready')
         }
-      }
 
-      const activeBlocks = blocks.filter((b) => b.active).length
-      if (activeBlocks === 0) {
-        playSound('win')
-        setGameState('won')
-        stopBackgroundMusic()
+        if (ball.y - ball.radius > canvas.height) {
+          if (balls.length === 1) {
+            playSound('lose')
+            setLives((prev) => {
+              const newLives = prev - 1
+              if (newLives <= 0) {
+                setGameState('gameOver')
+                stopBackgroundMusic()
+                return 0
+              }
+              return newLives
+            })
+            ball.x = canvas.width / 2
+            ball.y = canvas.height - 60
+            ball.dx = 0
+            ball.dy = 0
+            if (lives > 1) {
+              setGameState('ready')
+            }
+          } else {
+            balls.splice(i, 1)
+          }
+        }
+
+        const activeBlocks = blocks.filter((b) => b.active).length
+        if (activeBlocks === 0) {
+          playSound('win')
+          setGameState('won')
+          stopBackgroundMusic()
+        }
+      } else if (i === 0) {
+        ball.x = paddle.x + paddle.width / 2
+        ball.y = paddle.y - ball.radius - 2
       }
-    } else {
-      ball.x = paddle.x + paddle.width / 2
-      ball.y = paddle.y - ball.radius - 2
+    }
+
+    for (let i = powerUps.length - 1; i >= 0; i--) {
+      const powerUp = powerUps[i]
+      if (!powerUp.active) continue
+
+      powerUp.y += powerUp.dy
+
+      if (
+        powerUp.y + powerUp.height > paddle.y &&
+        powerUp.y < paddle.y + paddle.height &&
+        powerUp.x + powerUp.width > paddle.x &&
+        powerUp.x < paddle.x + paddle.width
+      ) {
+        powerUp.active = false
+        applyPowerUp(powerUp.type)
+        powerUps.splice(i, 1)
+      } else if (powerUp.y > canvas.height) {
+        powerUps.splice(i, 1)
+      }
     }
 
     for (let i = particles.length - 1; i >= 0; i--) {
@@ -404,7 +574,28 @@ function App() {
       ctx.shadowColor = block.color
       ctx.shadowBlur = 10
       ctx.fillRect(block.x, block.y, block.width, block.height)
+      
+      if (block.hasPowerUp) {
+        ctx.shadowBlur = 0
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)'
+        ctx.fillRect(block.x + block.width / 2 - 3, block.y + block.height / 2 - 3, 6, 6)
+      }
       ctx.shadowBlur = 0
+    }
+
+    for (const powerUp of powerUps) {
+      if (!powerUp.active) continue
+      ctx.fillStyle = powerUp.color
+      ctx.shadowColor = powerUp.color
+      ctx.shadowBlur = 15
+      ctx.fillRect(powerUp.x, powerUp.y, powerUp.width, powerUp.height)
+      ctx.shadowBlur = 0
+      
+      ctx.fillStyle = '#ffffff'
+      ctx.font = 'bold 16px monospace'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(powerUp.icon, powerUp.x + powerUp.width / 2, powerUp.y + powerUp.height / 2)
     }
 
     ctx.fillStyle = 'oklch(0.7 0.15 200)'
@@ -413,13 +604,15 @@ function App() {
     ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height)
     ctx.shadowBlur = 0
 
-    ctx.fillStyle = '#ffffff'
-    ctx.shadowColor = '#ffffff'
-    ctx.shadowBlur = 20
-    ctx.beginPath()
-    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.shadowBlur = 0
+    for (const ball of balls) {
+      ctx.fillStyle = '#ffffff'
+      ctx.shadowColor = '#ffffff'
+      ctx.shadowBlur = 20
+      ctx.beginPath()
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.shadowBlur = 0
+    }
 
     if (gameState === 'playing') {
       gameRef.current.animationId = requestAnimationFrame(gameLoop)
@@ -471,6 +664,10 @@ function App() {
     setScore(0)
     setLives(3)
     setGameState('ready')
+    setActivePowerUp(null)
+    if (gameRef.current.paddleEffectTimeout) {
+      clearTimeout(gameRef.current.paddleEffectTimeout)
+    }
     initGame()
     stopBackgroundMusic()
   }
@@ -601,6 +798,28 @@ function App() {
                   style={{ textShadow: '0 0 30px oklch(0.65 0.25 350), 0 0 60px oklch(0.65 0.25 350)' }}
                 >
                   +{popupScore}
+                </div>
+              </motion.div>
+            )}
+
+            {activePowerUp && (
+              <motion.div
+                initial={{ opacity: 0, y: -20, scale: 0.8 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ duration: 0.3 }}
+                className="absolute top-10 left-1/2 -translate-x-1/2 pointer-events-none"
+              >
+                <div
+                  className="text-3xl font-bold text-primary px-6 py-3 rounded-lg"
+                  style={{ 
+                    textShadow: '0 0 20px oklch(0.7 0.15 200)', 
+                    background: 'oklch(0.20 0.03 250)',
+                    border: '2px solid oklch(0.7 0.15 200)',
+                    boxShadow: '0 0 30px oklch(0.7 0.15 200 / 0.5)'
+                  }}
+                >
+                  {activePowerUp}!
                 </div>
               </motion.div>
             )}

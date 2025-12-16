@@ -54,6 +54,19 @@ This is a single-screen game with multiple interactive features including game s
 - Progression: Player starts game → Background music plays → Ball collisions trigger appropriate sounds → Win/lose plays distinct audio
 - Success criteria: All sounds synthesized in real-time, mute toggle persists preference, audio stops when paused
 
+**Power-Up System**
+- Functionality: Special power-ups drop from certain blocks when destroyed
+- Purpose: Adds variety and strategic depth to gameplay with temporary modifiers
+- Trigger: Breaking blocks that contain power-ups (15% chance per block)
+- Progression: Block with power-up destroyed → Power-up capsule falls → Player catches with paddle → Effect activates with notification
+- Success criteria: Five power-up types work correctly, effects are temporary, visual feedback is clear
+- Power-Up Types:
+  - **Multi-Ball** (●●●): Spawns 2 additional balls from the current ball position
+  - **Expand Paddle** (◄═►): Increases paddle width by 50% for 10 seconds
+  - **Shrink Paddle** (◄─►): Decreases paddle width by 40% for 8 seconds
+  - **Speed Up** (►►): Increases ball speed by 30% permanently
+  - **Slow Down** (◄◄): Decreases ball speed by 30% permanently
+
 ## Edge Case Handling
 
 - **Ball stuck in loop**: If ball bounces in repetitive pattern for 10+ seconds, add slight random angle variation
@@ -61,6 +74,9 @@ This is a single-screen game with multiple interactive features including game s
 - **Multiple rapid collisions**: Ensure only one collision processed per block per bounce to prevent scoring glitches
 - **Window resize**: Pause game and scale play area proportionally to maintain aspect ratio
 - **Fast ball speed**: Cap maximum ball speed to keep game playable
+- **Multiple balls**: When multiple balls are active, only lose life when all balls are lost; extra balls can be removed independently
+- **Power-up stacking**: Paddle size changes can stack temporarily; speed changes are cumulative
+- **Power-up at game end**: Power-ups disappear when game ends or is reset
 
 ## Design Direction
 
@@ -99,8 +115,8 @@ Animations should enhance the arcade feel with snappy, high-energy transitions -
 ## Component Selection
 
 - **Components**: Card for game over/win overlay dialogs, Button for restart/start actions with neon glow effect, Progress for lives display as visual hearts
-- **Customizations**: Custom Canvas component for game rendering, custom particle system for block destruction effects, animated score popup component
-- **States**: Buttons have hover state with increased glow intensity and scale (1.05x), active state with reduced glow; paddle has subtle shadow glow that intensifies with movement; mute button toggles between speaker icons
+- **Customizations**: Custom Canvas component for game rendering, custom particle system for block destruction effects, animated score popup component, power-up notification overlay with animated entrance/exit
+- **States**: Buttons have hover state with increased glow intensity and scale (1.05x), active state with reduced glow; paddle has subtle shadow glow that intensifies with movement; mute button toggles between speaker icons; power-ups have glowing boxes that pulse while falling
 - **Icon Selection**: Heart (filled/outline) for lives, Play/Pause for game controls, ArrowsClockwise for restart, Trophy for high score, SpeakerHigh/SpeakerSlash for audio toggle
 - **Spacing**: Game canvas fills container with 8px padding, UI overlay elements use 16px gaps, score display has 24px top margin, buttons use 12px internal padding
 - **Mobile**: Touch controls with invisible overlay zones (left half = move left, right half = move right), slightly larger paddle for easier control, reduced block rows for better visibility on smaller screens
