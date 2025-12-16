@@ -1,23 +1,41 @@
-# ✨ Welcome to Your Spark Template!
-You've just launched your brand-new Spark Template Codespace — everything’s fired up and ready for you to explore, build, and create with Spark!
+# ネオン・ブロック崩し（Block Game）
 
-This template is your blank canvas. It comes with a minimal setup to help you get started quickly with Spark development.
+Vite + React（Spark UI）製のブロック崩しゲームです。iPad/タッチ操作に対応し、GitHub Pages で公開できます。
 
-🚀 What's Inside?
-- A clean, minimal Spark environment
-- Pre-configured for local development
-- Ready to scale with your ideas
-  
-🧠 What Can You Do?
+## 開発（ローカル）
 
-Right now, this is just a starting point — the perfect place to begin building and testing your Spark applications.
+```bash
+npm install
+npm run dev
+```
 
-🧹 Just Exploring?
-No problem! If you were just checking things out and don’t need to keep this code:
+## ビルド
 
-- Simply delete your Spark.
-- Everything will be cleaned up — no traces left behind.
+```bash
+npm run build
+npm run preview
+```
 
-📄 License For Spark Template Resources 
+## GitHub Pages デプロイ
 
-The Spark Template files and resources from GitHub are licensed under the terms of the MIT license, Copyright GitHub, Inc.
+本リポジトリは GitHub Pages（プロジェクトサイト）を前提に、Vite の `base` を `/block-game/` に設定済みです。
+
+1. リポジトリを自分のアカウントへ Fork（推奨）
+2. ローカルから push:
+	```bash
+	git remote rename origin upstream
+	git remote add origin https://github.com/<your-username>/block-game.git
+	git push -u origin main
+	```
+3. GitHub → Settings → Pages で Source を「GitHub Actions」に設定（すでに `.github/workflows/deploy.yml` 済み）
+4. Actions が完了後、公開 URL へアクセス:
+	- https://<your-username>.github.io/block-game/
+
+## iPad（タッチ操作）
+
+- `タップで開始`、スワイプでパドル移動に対応しています。
+- iOS のオーディオ制限に配慮し、ユーザー操作後にサウンドが再生されます。
+
+## ライセンス
+
+MIT

@@ -10,6 +10,8 @@ const projectRoot = process.env.PROJECT_ROOT || import.meta.dirname
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pagesで `https://<user>.github.io/block-game/` 配信のため
+  base: '/block-game/',
   plugins: [
     react(),
     tailwindcss(),
