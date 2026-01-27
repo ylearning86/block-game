@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Heart, Play, Pause, ArrowsClockwise, Trophy, SpeakerHigh, SpeakerSlash, Target } from '@phosphor-icons/react'
+import { Heart, Play, Pause, ArrowsClockwise, Trophy, SpeakerHigh, SpeakerSlash, Target, Translate } from '@phosphor-icons/react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { type Language, getTranslations } from '@/i18n/translations'
 
 interface Block {
   x: number
@@ -62,13 +63,16 @@ const BLOCK_COLORS = [
   { color: 'oklch(0.75 0.20 140)', points: 10, name: 'green' },
 ]
 
-const POWER_UP_TYPES = [
-  { type: 'multiball' as const, icon: '●●●', color: 'oklch(0.75 0.20 140)', name: 'マルチボール' },
-  { type: 'expandPaddle' as const, icon: '◄═►', color: 'oklch(0.7 0.15 200)', name: 'パドル拡大' },
-  { type: 'shrinkPaddle' as const, icon: '◄─►', color: 'oklch(0.55 0.22 20)', name: 'パドル縮小' },
-  { type: 'speedUp' as const, icon: '►►', color: 'oklch(0.85 0.18 95)', name: 'スピードアップ' },
-  { type: 'slowDown' as const, icon: '◄◄', color: 'oklch(0.6 0.22 300)', name: 'スピードダウン' },
-]
+const getPowerUpTypes = (language: Language) => {
+  const t = getTranslations(language)
+  return [
+    { type: 'multiball' as const, icon: '●●●', color: 'oklch(0.75 0.20 140)', name: t.powerUp.multiball },
+    { type: 'expandPaddle' as const, icon: '◄═►', color: 'oklch(0.7 0.15 200)', name: t.powerUp.expandPaddle },
+    { type: 'shrinkPaddle' as const, icon: '◄─►', color: 'oklch(0.55 0.22 20)', name: t.powerUp.shrinkPaddle },
+    { type: 'speedUp' as const, icon: '►►', color: 'oklch(0.85 0.18 95)', name: t.powerUp.speedUp },
+    { type: 'slowDown' as const, icon: '◄◄', color: 'oklch(0.6 0.22 300)', name: t.powerUp.slowDown },
+  ]
+}
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -81,8 +85,11 @@ function App() {
   const [showScorePopup, setShowScorePopup] = useState(false)
   const [popupScore, setPopupScore] = useState(0)
   const [isMuted, setIsMuted] = useKV<boolean>('breakout-muted', false)
+  const [language, setLanguage] = useKV<Language>('breakout-language', 'ja')
   const [activePowerUp, setActivePowerUp] = useState<string | null>(null)
   const ballIdCounter = useRef(0)
+  
+  const t = getTranslations(language)
   
   const audioContextRef = useRef<AudioContext | null>(null)
   const backgroundMusicRef = useRef<{ oscillator: OscillatorNode; gainNode: GainNode } | null>(null)
@@ -229,6 +236,10 @@ function App() {
     })
   }
 
+  const toggleLanguage = () => {
+    setLanguage((current) => current === 'ja' ? 'en' : 'ja')
+  }
+
   const generateLevelPattern = (currentLevel: number, canvas: HTMLCanvasElement): Block[] => {
     const blocks: Block[] = []
     const blockCols = 10
@@ -266,7 +277,8 @@ function App() {
       for (let col = 0; col < blockCols; col++) {
         if (pattern(row, col)) {
           const hasPowerUp = Math.random() < powerUpChance
-          const powerUpType = hasPowerUp ? POWER_UP_TYPES[Math.floor(Math.random() * POWER_UP_TYPES.length)].type : undefined
+          const powerUpTypes = getPowerUpTypes(language)
+          const powerUpType = hasPowerUp ? powerUpTypes[Math.floor(Math.random() * powerUpTypes.length)].type : undefined
           
           blocks.push({
             x: 20 + col * blockWidth,
@@ -357,7 +369,8 @@ function App() {
     if (!canvas || !paddle) return
 
     playSound('powerup')
-    const powerUpInfo = POWER_UP_TYPES.find(p => p.type === type)
+    const powerUpTypes = getPowerUpTypes(language)
+    const powerUpInfo = powerUpTypes.find(p => p.type === type)
     setActivePowerUp(powerUpInfo?.name || null)
     setTimeout(() => setActivePowerUp(null), 2000)
 
@@ -428,7 +441,8 @@ function App() {
   const createPowerUp = (block: Block) => {
     if (!block.hasPowerUp || !block.powerUpType) return
 
-    const powerUpInfo = POWER_UP_TYPES.find(p => p.type === block.powerUpType)
+    const powerUpTypes = getPowerUpTypes(language)
+    const powerUpInfo = powerUpTypes.find(p => p.type === block.powerUpType)
     if (!powerUpInfo) return
 
     gameRef.current.powerUps.push({
@@ -773,6 +787,10 @@ function App() {
   }, [gameState])
 
   useEffect(() => {
+    document.title = language === 'ja' ? 'ネオン・ブロック崩し' : 'Neon Block Breaker'
+  }, [language])
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault()
@@ -799,7 +817,7 @@ function App() {
         <div className="absolute top-0 left-0 right-0 flex flex-wrap justify-between items-center gap-4 mb-4 px-2 md:px-4 -translate-y-16 md:-translate-y-20">
           <div className="flex items-center gap-3 md:gap-6">
             <div className="text-foreground">
-              <div className="text-xs md:text-sm tracking-wide opacity-70">スコア</div>
+              <div className="text-xs md:text-sm tracking-wide opacity-70">{t.ui.score}</div>
               <div className="text-3xl md:text-5xl font-bold tracking-tight" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
                 {score}
               </div>
@@ -808,7 +826,7 @@ function App() {
               <div className="text-xs md:text-sm tracking-wide opacity-70 flex items-center gap-1">
                 <Target weight="fill" size={14} className="md:hidden" />
                 <Target weight="fill" size={16} className="hidden md:block" />
-                レベル
+                {t.ui.level}
               </div>
               <div className="text-2xl md:text-3xl font-bold tracking-tight" style={{ textShadow: '0 0 15px oklch(0.65 0.25 350)' }}>
                 {level}
@@ -830,14 +848,24 @@ function App() {
             <div className="text-right text-foreground hidden md:block">
               <div className="text-sm tracking-wide opacity-70 flex items-center gap-1 justify-end">
                 <Trophy weight="fill" size={16} />
-                ハイスコア
+                {t.ui.highScore}
               </div>
               <div className="text-2xl font-semibold">{highScore}</div>
             </div>
             <div className="text-right text-foreground hidden md:block">
-              <div className="text-sm tracking-wide opacity-70">最高レベル</div>
+              <div className="text-sm tracking-wide opacity-70">{t.ui.highestLevel}</div>
               <div className="text-2xl font-semibold">{highestLevel}</div>
             </div>
+            <Button
+              onClick={toggleLanguage}
+              size="icon"
+              variant="outline"
+              className="shadow-lg w-8 h-8 md:w-10 md:h-10"
+              style={{ boxShadow: '0 0 20px oklch(0.7 0.15 200 / 0.5)' }}
+              title={language === 'ja' ? 'Switch to English' : '日本語に切り替え'}
+            >
+              <span className="text-xs md:text-sm font-bold">{language === 'ja' ? 'EN' : 'JA'}</span>
+            </Button>
             <Button
               onClick={toggleMute}
               size="icon"
@@ -927,15 +955,15 @@ function App() {
                 <Card className="p-6 md:p-8 text-center border-primary shadow-2xl mx-4" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
                   <div className="flex items-center justify-center gap-2 mb-2">
                     <Target weight="fill" size={28} className="text-primary md:w-8 md:h-8" />
-                    <h3 className="text-xl md:text-2xl font-bold text-primary">レベル {level}</h3>
+                    <h3 className="text-xl md:text-2xl font-bold text-primary">{t.ui.level} {level}</h3>
                   </div>
                   <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
-                    {level === 1 ? '準備OK？' : '次のレベル！'}
+                    {level === 1 ? t.game.ready.title : t.game.ready.nextLevel}
                   </h2>
-                  <p className="text-sm md:text-base text-muted-foreground mb-6">タップまたはクリックでボール発射</p>
+                  <p className="text-sm md:text-base text-muted-foreground mb-6">{t.game.ready.instruction}</p>
                   <Button onClick={startGame} size="lg" className="shadow-lg">
                     <Play weight="fill" size={20} />
-                    {level === 1 ? 'スタート' : 'レベル開始'}
+                    {level === 1 ? t.game.ready.start : t.game.ready.levelStart}
                   </Button>
                 </Card>
               </motion.div>
@@ -950,11 +978,11 @@ function App() {
               >
                 <Card className="p-6 md:p-8 text-center border-primary shadow-2xl mx-4" style={{ boxShadow: '0 0 40px oklch(0.7 0.15 200 / 0.5)' }}>
                   <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground" style={{ textShadow: '0 0 20px oklch(0.7 0.15 200)' }}>
-                    一時停止
+                    {t.game.paused.title}
                   </h2>
                   <Button onClick={togglePause} size="lg" className="shadow-lg">
                     <Play weight="fill" size={20} />
-                    再開
+                    {t.game.paused.resume}
                   </Button>
                 </Card>
               </motion.div>
@@ -975,13 +1003,13 @@ function App() {
                     <Target weight="fill" size={48} className="md:w-16 md:h-16 text-secondary mx-auto mb-4" style={{ filter: 'drop-shadow(0 0 20px oklch(0.65 0.25 350))' }} />
                   </motion.div>
                   <h2 className="text-4xl md:text-6xl font-bold mb-2 text-secondary" style={{ textShadow: '0 0 30px oklch(0.65 0.25 350)' }}>
-                    レベル {level} クリア！
+                    {t.ui.level} {level} {t.game.levelComplete.title}
                   </h2>
-                  <p className="text-lg md:text-xl text-muted-foreground mb-4">ライフ +1 ボーナス！</p>
-                  <p className="text-xl md:text-2xl text-foreground mb-6">スコア: {score}</p>
+                  <p className="text-lg md:text-xl text-muted-foreground mb-4">{t.game.levelComplete.bonus}</p>
+                  <p className="text-xl md:text-2xl text-foreground mb-6">{t.game.levelComplete.score}: {score}</p>
                   <Button onClick={nextLevel} size="lg" variant="secondary" className="shadow-lg">
                     <Play weight="fill" size={20} />
-                    次のレベル
+                    {t.game.levelComplete.nextLevel}
                   </Button>
                 </Card>
               </motion.div>
@@ -995,14 +1023,14 @@ function App() {
               >
                 <Card className="p-6 md:p-8 text-center border-destructive shadow-2xl mx-4" style={{ boxShadow: '0 0 40px oklch(0.55 0.22 20 / 0.5)' }}>
                   <h2 className="text-4xl md:text-6xl font-bold mb-4 text-destructive" style={{ textShadow: '0 0 30px oklch(0.55 0.22 20)' }}>
-                    ゲームオーバー
+                    {t.game.gameOver.title}
                   </h2>
-                  <p className="text-lg md:text-2xl text-muted-foreground mb-2">到達レベル: {level}</p>
-                  <p className="text-lg md:text-2xl text-muted-foreground mb-2">最終スコア</p>
+                  <p className="text-lg md:text-2xl text-muted-foreground mb-2">{t.game.gameOver.finalLevel}: {level}</p>
+                  <p className="text-lg md:text-2xl text-muted-foreground mb-2">{t.game.gameOver.finalScore}</p>
                   <p className="text-4xl md:text-5xl font-bold text-foreground mb-6">{score}</p>
                   <Button onClick={resetGame} size="lg" className="shadow-lg">
                     <ArrowsClockwise weight="bold" size={20} />
-                    もう一度プレイ
+                    {t.game.gameOver.playAgain}
                   </Button>
                 </Card>
               </motion.div>
