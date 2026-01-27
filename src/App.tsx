@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -90,6 +90,7 @@ function App() {
   const ballIdCounter = useRef(0)
   
   const t = getTranslations(language)
+  const powerUpTypes = useMemo(() => getPowerUpTypes(language), [language])
   
   const audioContextRef = useRef<AudioContext | null>(null)
   const backgroundMusicRef = useRef<{ oscillator: OscillatorNode; gainNode: GainNode } | null>(null)
@@ -277,7 +278,6 @@ function App() {
       for (let col = 0; col < blockCols; col++) {
         if (pattern(row, col)) {
           const hasPowerUp = Math.random() < powerUpChance
-          const powerUpTypes = getPowerUpTypes(language)
           const powerUpType = hasPowerUp ? powerUpTypes[Math.floor(Math.random() * powerUpTypes.length)].type : undefined
           
           blocks.push({
@@ -369,7 +369,6 @@ function App() {
     if (!canvas || !paddle) return
 
     playSound('powerup')
-    const powerUpTypes = getPowerUpTypes(language)
     const powerUpInfo = powerUpTypes.find(p => p.type === type)
     setActivePowerUp(powerUpInfo?.name || null)
     setTimeout(() => setActivePowerUp(null), 2000)
@@ -441,7 +440,6 @@ function App() {
   const createPowerUp = (block: Block) => {
     if (!block.hasPowerUp || !block.powerUpType) return
 
-    const powerUpTypes = getPowerUpTypes(language)
     const powerUpInfo = powerUpTypes.find(p => p.type === block.powerUpType)
     if (!powerUpInfo) return
 
@@ -862,7 +860,6 @@ function App() {
               variant="outline"
               className="shadow-lg w-8 h-8 md:w-10 md:h-10"
               style={{ boxShadow: '0 0 20px oklch(0.7 0.15 200 / 0.5)' }}
-              title={language === 'ja' ? 'Switch to English' : '日本語に切り替え'}
             >
               <span className="text-xs md:text-sm font-bold">{language === 'ja' ? 'EN' : 'JA'}</span>
             </Button>
