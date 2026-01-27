@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useMemo } from 'react'
 import { useKV } from '@github/spark/hooks'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Heart, Play, Pause, ArrowsClockwise, Trophy, SpeakerHigh, SpeakerSlash, Target, Translate } from '@phosphor-icons/react'
+import { Heart, Play, Pause, ArrowsClockwise, Trophy, SpeakerHigh, SpeakerSlash, Target } from '@phosphor-icons/react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { type Language, getTranslations } from '@/i18n/translations'
 
